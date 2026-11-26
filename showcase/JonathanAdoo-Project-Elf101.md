@@ -4,7 +4,7 @@
 - **Stage completed:** 2
 - **Repository:** https://github.com/adoodevv/elf101
 - **Demo video:** Stage 2 is a design stage; the demo video comes with Stage 3. Design documents are linked below.
-- **Community post:** PASTE_THREAD_LINK_HERE
+- **Community post:** https://discord.com/channels/1300358874280230994/1572201776180887602
 - **License:** MIT
 
 ## Summary

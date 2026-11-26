@@ -6,3 +6,11 @@ log/
 *.bin
 recordings/
 .env
+data/
+*.bin
+*.onnx
+*.pt
+runs/
+config/ledger_state.json
+__pycache__/
+.pytest_cache/

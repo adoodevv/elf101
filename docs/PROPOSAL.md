@@ -1,49 +1,64 @@
-# Proposal: Elf-101
+# Proposal: Elf-101, a Christmas hamper packing helper
 
-## The scenario
+## The user and the problem
 
-A table during the holidays: wrapped gifts in a few colours, some ornaments, a basket and a small tree. A person asks for something, and the arm finds it, picks it up and either hands it over or puts it where it belongs.
+Every December, churches, schools and NGOs in Accra pack Christmas hampers for families: a small basket each of treats for a family's children. The work happens on one long table. Volunteers pour donated items out of boxes, and a few people count them into hampers by hand.
 
-It's a Christmas demo, but the skill underneath is a general one: **find a named object with a camera and move it to a named place, on a low-cost arm, entirely on an edge board.** The same pipeline sorts parts on a workbench or tidies a classroom table.
+**The user is the volunteer coordinator of a hamper drive.** They have a table of donations, a recipe ("each hamper gets 3 sweets, 2 biscuits and 1 toy"), a handful of volunteers who come and go, and a deadline.
 
-## The user
+Their friction:
 
-- **At home or at an event:** someone who wants a fun, hands-on robot that does something useful when asked.
-- **In a classroom:** students in Ghana learning robotics through Mikrobot Academy, where I teach. Elf-101 is meant to be something a school can rebuild: an open-source arm and a single board, with no cloud or GPU laptop needed.
+- **Counting is the slow part.** Putting an item in a basket is easy; remembering what each basket already has is not.
+- **Mistakes are unfair.** A miscounted hamper means one family gets less than another, and nobody notices until the baskets are closed.
+- **Nobody knows the total.** "How many full hampers can we make from what's left?" is a guess until everything is packed.
 
-## How you interact with it
+## What Elf-101 does
 
-1. You place objects anywhere on the marked table area.
-2. You choose a task: by keyboard or a simple web page first, by voice as a stretch goal.
-3. Elf-101 highlights what it sees on screen (live detection boxes and distances), then moves.
-4. A physical stop button halts the arm at any time.
+Volunteers pour items into a tray at one end of the table. Elf-101, an SO-101 arm with the RDK X5 as its only computer:
 
-## What it can do
+1. Sees each item in the tray with the stereo camera and identifies it on the BPU.
+2. Picks the next item that a hamper still needs and places it in that hamper.
+3. Keeps a live count for every hamper on a web page anyone can open on their phone, and says when a hamper is complete.
+4. Tells the coordinator what's missing: "Hamper 3 needs 1 toy. 2 of 3 hampers possible with what's in the tray."
+5. **Stops the moment a hand enters its workspace**, and carries on when the hand leaves, so volunteers can keep working beside it.
 
-| Capability | How |
-|---|---|
-| Perceive | Stereo camera on the RDK X5; YOLO detection on the BPU for gifts (by colour) and ornaments |
-| Locate | Stereo depth gives each detection a 3D position in the arm's frame |
-| Decide | A small task planner picks the target and the drop location for the request |
-| Act | Inverse kinematics plus smooth, speed-limited motion on the SO-101; open, grasp, lift, place |
-| Stay safe | Speed and workspace limits in software, plus a GPIO stop button outside the software path |
+## Why this matters (what's different)
 
-## What's new compared with a stock demo
+- **The count is the product.** Packing is the arm's job; the guarantee that every hamper matches the recipe is the coordinator's real need. Every placement updates a ledger.
+- **Safe beside people without a cage.** A second model on the BPU watches for hands. The arm pauses instead of the volunteers having to stand back. That's what makes it usable at a real packing table.
+- **No setup.** No calibration targets to place and no laptop: power it on, open the page, pour items in.
+- **Cheap and rebuildable.** An open-source arm, one board and about USD 30 of extra parts. A school or church can build one.
+- **Everything runs on the board.** No cloud, which matters where internet at a venue is unreliable.
 
-- **Detection drives a real arm.** Most RDK demos stop at boxes on a screen; here every detection ends in a physical grasp.
-- **Depth instead of hand calibration.** The stereo camera replaces measuring the table height by hand, which was the weakest part of my earlier SO-101 projects.
-- **Everything runs on the board.** No laptop and no cloud model in the loop.
-- **It's measured.** Success targets are below, and the final README will report actual numbers from repeated trials.
+## How you use it
+
+1. Set the recipe and number of hampers on the web page (defaults are filled in).
+2. Place the empty hamper baskets in the marked spots.
+3. Pour items into the tray and press **Start**.
+4. Watch the counts fill in. Top up the tray whenever it runs low; the arm pauses while your hand is inside.
+5. A physical stop button halts everything at any time.
 
 ## Measurable goals
 
-These are targets set before building; the final results will be reported honestly against them.
+Targets set before building. The final README will report the measured numbers against them, including the misses.
 
 | Metric | Target | How it's measured |
 |---|---|---|
-| Detection speed on the BPU | ≥ 15 FPS at 640×640 | Logged frame times over a 60 s run |
-| Detection accuracy on the props | ≥ 90% of objects found in 50 test images | Hand-labelled test set |
-| 3D position error | ≤ 1.5 cm at the grasp point | Compared against measured positions on a grid |
-| Pick-and-place success | ≥ 16 of 20 trials (80%) | 20 trials with objects in random positions |
-| Request to motion start | ≤ 1 s | Timestamps in the logs |
+| Item detection speed on the BPU | ≥ 15 FPS at 640×640 | Logged frame times over a 60 s run |
+| Two models at once | Hand guard ≥ 10 FPS while item detection keeps ≥ 15 FPS | Both nodes' frame times logged together |
+| Item detection accuracy | ≥ 90% of items correctly found and named in 50 test images | Hand-labelled test set of the real items |
+| Pick-and-place success | ≥ 16 of 20 picks (80%) | 20 picks with items poured randomly into the tray |
+| Packing throughput | ≥ 3 items per minute | Timed full run of 3 hampers |
+| Hamper count accuracy | 100% of finished hampers match the recipe | Each hamper checked by hand after the run |
+| Hand pause | Arm stops within 300 ms of a hand entering the workspace | Video frame count plus logs, 10 trials |
 | Emergency stop | Arm stops within 200 ms of the button press | Video frame count plus logs |
+
+## Grounding
+
+Before the board arrives, I'm interviewing a coordinator of a real Christmas hamper drive in Accra about how packing works today. Their answers set the recipe, the items and the default number of hampers, and they're quoted in the final write-up.
+
+## Scope
+
+- **In:** 3 item types (wrapped sweets, small biscuit packs, a 3D-printed toy cat), 3 hampers, one tray, the web page, hand pause, stop button.
+- **Stretch (only if the core works by Dec 12):** spoken counts through a speaker; a voice request such as "one more sweet in hamper 2".
+- **Out:** items too big or heavy for the gripper (drinks, tins, large packs), closing or wrapping hampers. The demo uses small items; a full-size hamper would need a bigger gripper, and the counting and safety logic carry over unchanged.

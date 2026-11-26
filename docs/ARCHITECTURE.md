@@ -4,16 +4,18 @@
 
 ```mermaid
 flowchart LR
-  cam["Stereo camera<br/>(MIPI CSI)"] --> det["Detector<br/>YOLO on BPU"]
+  cam["Stereo camera<br/>(MIPI CSI)"] --> det["Item detector<br/>YOLO on BPU"]
+  cam --> hand["Hand guard<br/>hand detection on BPU"]
   cam --> depth["Stereo depth"]
   det --> loc["Locator<br/>2D box + depth → 3D point"]
   depth --> loc
-  ui["Task input<br/>web page / keyboard<br/>(voice: stretch)"] --> plan["Task planner"]
-  loc --> plan
-  plan --> ik["Grasp + IK planner"]
+  ui["Web page<br/>recipe, counts, start/stop"] <--> pack["Packing planner<br/>+ hamper ledger"]
+  loc --> pack
+  pack --> ik["Grasp + IK"]
   ik --> arm["Arm driver<br/>SO-101 over USB serial"]
+  hand -- "hand in workspace → pause" --> arm
   estop["GPIO stop button"] --> arm
-  arm --> plan
+  arm -- "placed / failed" --> pack
 ```
 
 ## Modules
@@ -21,53 +23,64 @@ flowchart LR
 | Module | Input | Output | Failure modes and handling |
 |---|---|---|---|
 | Camera | Stereo sensor | Left/right images | Camera drops out → stop motion, show "camera lost" |
-| Detector | Left image | Boxes, class, confidence | Low confidence → don't act; ask to reposition |
-| Stereo depth | Image pair | Depth map | Missing depth at the box → use the box's median over a patch; reject if still missing |
-| Locator | Boxes + depth + camera-to-arm calibration | 3D points in the arm frame | Point outside the workspace → reject the target |
-| Task planner | Request + located objects | Pick target and drop location | Object not found → report it and wait |
-| Grasp + IK planner | Target point | Joint waypoints | Unreachable → report, don't move |
-| Arm driver | Joint waypoints | Servo commands, joint feedback | Servo error or timeout → torque hold and stop |
-| E-stop | GPIO button | Stop signal | Works without the planner; latched until reset |
+| Item detector | Left image | Boxes, item type, confidence | Low confidence → skip the item; if nothing is usable, ask for the tray to be spread out |
+| Hand guard | Left image | Hand boxes; "workspace clear" flag | Model or camera stalls → treat as "hand present" (fail safe) |
+| Stereo depth | Image pair | Depth map | Missing depth at the box → median over a patch; fall back to the known tray height |
+| Locator | Boxes + depth + camera-to-arm calibration | 3D points in the arm frame | Point outside the tray area → reject |
+| Packing planner | Located items + recipe + ledger | Next (item, hamper) pair | Nothing in the tray is needed → report what's missing and wait |
+| Hamper ledger | Placement results | Counts per hamper, hampers possible | Saved to disk after every placement, so a restart loses nothing |
+| Grasp + IK | Target point | Joint waypoints | Unreachable → report, skip the item |
+| Arm driver | Joint waypoints | Servo commands, joint feedback, grasp check | Empty grasp (gripper closed fully) → retry once, then skip; servo error → hold and stop |
+| E-stop | GPIO button | Stop signal | Independent of the planner; latched until reset by hand |
 
 ## Compute allocation
 
 | Work | Where it runs | Why |
 |---|---|---|
-| YOLO detection | **BPU** | The heaviest workload; the BPU keeps the CPU free |
-| Stereo depth | BPU or CPU, decided at Stage 3 from measured speed | Use the RDK stereo pipeline if it runs on accelerated hardware; otherwise compute depth only inside detected boxes on the CPU |
-| Locator, planner, IK | CPU | Light maths, a few times per task |
+| Item detection (YOLO fine-tuned on the hamper items) | **BPU** | Heaviest workload |
+| Hand detection | **BPU** | Second concurrent model; the BPU keeps it fast without slowing the arm loop. First choice is the TogetheROS hand/body detector from the RDK ecosystem, to be confirmed at Stage 1 |
+| Stereo depth | BPU or CPU, decided from measured speed at Stage 1 | Only needed inside item boxes, so a CPU fallback is cheap |
+| Locator, planner, ledger, IK | CPU | Light maths, a few times per pick |
 | Arm driver | CPU | Serial I/O at about 50 Hz |
-| Web UI | CPU | Light |
+| Web page | CPU | Light |
 
-No off-board service is required. Voice input (a stretch goal) would also run on the board.
+Nothing runs off the board.
 
 ## ROS 2 graph
 
 | Node | Publishes | Subscribes | Rate |
 |---|---|---|---|
-| `camera_node` | `/stereo/left`, `/stereo/right` (`sensor_msgs/Image`) | | 30 Hz |
-| `detector_node` | `/detections` (`vision_msgs/Detection2DArray`) | `/stereo/left` | ≥ 15 Hz |
-| `depth_node` | `/stereo/depth` (`sensor_msgs/Image`) | `/stereo/left`, `/stereo/right` | ≥ 10 Hz |
-| `locator_node` | `/objects` (`geometry_msgs/PoseArray` with labels) | `/detections`, `/stereo/depth` | ≥ 10 Hz |
-| `task_node` | calls `/pick_place` | `/objects`, `/task_request` (`std_msgs/String`) | on request |
-| `arm_node` | `/joint_states` (`sensor_msgs/JointState`) | `/estop` (`std_msgs/Bool`) | 50 Hz |
-| `arm_node` (action server) | `/pick_place` (custom action: target pose + drop pose) | | on request |
-| `estop_node` | `/estop` | GPIO | 100 Hz polling |
+| `camera_node` | `/stereo/left`, `/stereo/right` | | 30 Hz |
+| `item_detector_node` | `/items/detections` (`vision_msgs/Detection2DArray`) | `/stereo/left` | ≥ 15 Hz |
+| `hand_guard_node` | `/workspace_clear` (`std_msgs/Bool`) | `/stereo/left` | ≥ 10 Hz |
+| `depth_node` | `/stereo/depth` | `/stereo/left`, `/stereo/right` | ≥ 10 Hz |
+| `locator_node` | `/items` (labelled 3D points) | `/items/detections`, `/stereo/depth` | ≥ 10 Hz |
+| `packing_node` | `/hampers` (ledger as JSON), calls `/pick_place` | `/items`, `/packing/command` | on demand |
+| `arm_node` | `/joint_states`; `/pick_place` action server | `/estop`, `/workspace_clear` | 50 Hz |
+| `estop_node` | `/estop` | GPIO | 100 Hz |
+| `web_node` | `/packing/command` | `/hampers` | on demand |
 
 ```mermaid
 flowchart LR
-  camera_node -- /stereo/left --> detector_node
-  camera_node -- /stereo/left,/stereo/right --> depth_node
-  detector_node -- /detections --> locator_node
+  camera_node --> item_detector_node
+  camera_node --> hand_guard_node
+  camera_node --> depth_node
+  item_detector_node -- /items/detections --> locator_node
   depth_node -- /stereo/depth --> locator_node
-  locator_node -- /objects --> task_node
-  task_node -- /pick_place action --> arm_node
+  locator_node -- /items --> packing_node
+  packing_node -- /pick_place --> arm_node
+  hand_guard_node -- /workspace_clear --> arm_node
   estop_node -- /estop --> arm_node
-  arm_node -- /joint_states --> task_node
+  web_node -- /packing/command --> packing_node
+  packing_node -- /hampers --> web_node
 ```
 
 ## Safety
 
-- Joint speed is capped in the arm driver, and every target is checked against a workspace box before the arm moves.
-- The GPIO stop button is read by its own node, and the arm driver also checks it before every servo command. A press latches the stop until it's reset by hand.
-- Safe shutdown: the arm folds to its rest pose, then torque is released.
+Three layers, each independent of the one above it:
+
+1. **Hand pause.** The arm driver only moves while `/workspace_clear` is true and fresh (under 200 ms old). A hand, a stalled camera or a stalled model all stop motion; motion resumes 1 s after the workspace is clear.
+2. **Software limits.** Joint speed is capped and every target is checked against the tray and hamper zones before the arm moves.
+3. **Stop button.** The GPIO button is read by its own node and checked by the arm driver before every servo command. A press latches until reset by hand.
+
+Safe shutdown: the arm returns to its rest pose, then torque is released.
