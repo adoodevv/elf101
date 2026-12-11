@@ -23,23 +23,22 @@ The food items are donated to a real hamper drive after the build.
 
 ## Roadmap
 
-The board is expected on **Dec 7**, so everything that doesn't need it is done first.
+The board cleared Ghana customs on Dec 11 and is in transit. D-Robotics extended this project's deadline to **Dec 23** (PR submitted and Xmas Showcase on Dec 23), so everything that doesn't need the board is done first.
 
 | Dates | Milestone |
 |---|---|
-| Nov 26–30 | Test items on the gripper, buy them, print toy cats; photograph them on the real table (~200 images); label; fine-tune YOLO on the laptop; export ONNX. Coordinator interview |
-| Dec 1–6 | Arm driver, IK, packing planner and ledger tested on the laptop with the SO-101; web page; ROS 2 nodes written and tested with recorded images; model conversion to `.bin` with the RDK toolchain |
-| Dec 7–8 | Stage 1: flash, SSH, camera, item model on the BPU |
-| Dec 9–10 | Hand guard on the BPU alongside item detection; camera-to-arm calibration; arm driven from the X5 |
-| Dec 11–12 | Full packing loop; 20-pick evaluation; benchmarks |
-| Dec 13–14 | Demo video (3–7 min), results in the README, final docs |
-| Dec 15 | Stage 3 submission. Xmas Robots 30 s video by Dec 20 |
+| Until the board arrives | Test items in the gripper, buy them, print toy cats; ~100–200 photos; label; fine-tune YOLO on the laptop; export ONNX. Arm driver (LeRobot SO-101 API) and packing loop tested on the laptop |
+| Board + 2 days | Stage 1: flash, SSH, camera, item model on the BPU |
+| +3 days | Hand guard on the BPU alongside item detection; camera-to-arm calibration; arm driven from the X5; full packing loop |
+| +2 days | 20-pick evaluation, benchmarks, live counts page |
+| By Dec 21 | Demo video (3–7 min), 30 s Xmas Robots video, results in the README, final docs, PR |
+| Dec 23 | Stage 3 + Xmas Robots submission; Xmas Showcase meeting |
 
 ## Top risks
 
 | # | Risk | Trigger | Mitigation | Fallback |
 |---|---|---|---|---|
-| 1 | Board arrives after Dec 7 | No delivery by Dec 8 | Everything except on-board runs is built and tested on the laptop first | Ask D-Robotics about the deadline; reduce to item detection + packing without depth (fixed tray height) |
+| 1 | Board arrives late | No delivery by Dec 16 | Everything except on-board runs is built and tested on the laptop first | Ask D-Robotics about the deadline; reduce to item detection + packing without depth (fixed tray height) |
 | 2 | Hand model unavailable or slow on the BPU | No working model by Dec 10 | Try the TogetheROS body/hand detector first, then a YOLO hand model converted with the toolchain | Detect "anything that isn't an item" entering the workspace via frame difference on the CPU |
 | 3 | Item detection misses or mixes up items | < 90% on the test set | Train on photos of the actual items under the real lighting | Merge confusable classes; colour check inside the box |
 | 4 | Items slip in the gripper | < 80% pick success | Items chosen to suit the gripper; grasp from straight above, slow close | Drop the item type that fails; the toy can be redesigned with a flat grip area |

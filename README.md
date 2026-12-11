@@ -4,7 +4,7 @@
 
 Built for **Xmas Robots 2026** and the **Robotics Dream Keeper Challenge, Winter 2026** by D-Robotics. The RDK X5 board is sponsored by D-Robotics.
 
-> Status: **Stage 2 (design)**. The board is expected Dec 7; the dataset, model and arm code are being built on a laptop until then. Progress is tracked in [ROADMAP.md](ROADMAP.md).
+> Status: **Stage 2 (design)**. The board cleared Ghana customs on Dec 11 and is on its way; the dataset, model and arm code are being built on a laptop until it arrives. Deadline: Dec 23. Progress is tracked in [ROADMAP.md](ROADMAP.md).
 
 ## How RDK is used
 
