@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Registration | Form, Discord, intro post | Nov 17 | Done |
 | **Stage 2: Build** | Proposal, architecture, engineering plan, community post | Nov 26 | Done; updated Nov 26 for the hamper packing focus |
-| Pre-board work | Item dataset, YOLO fine-tune, arm driver, packing planner, ROS 2 nodes | Until the board arrives | In progress |
-| **Stage 1: Ignite** | Flash + SSH, camera, item model on the BPU | Board + 2 days | Board cleared customs Dec 11, in transit |
-| **Stage 3: Launch** | Two models on the BPU, packing loop, benchmarks, 20-pick evaluation, 3–7 min video | Dec 23 (extended by D-Robotics) | Not started |
+| Pre-board work | Arm driver, packing planner and loop, ROS 2 node and launch, training notebook, toy cat | Until the board arrives | Done (tested on a laptop with a simulated arm) |
+| **Stage 1: Ignite** | Flash + SSH, camera, YOLO on the BPU | Board + 2 days | Done Dec 15 (board arrived Dec 14); [evidence](docs/evidence/) |
+| **Stage 3: Launch** | Item dataset + YOLO11n, two models on the BPU, packing loop on the arm, benchmarks, 20-pick evaluation, 3–7 min video | Dec 23 (extended by D-Robotics) | In progress |
 | Xmas Robots | 30 s video + Discord thread; Xmas Showcase meeting | Dec 23 | Thread posted Dec 11 |

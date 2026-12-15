@@ -4,17 +4,17 @@
 
 Built for **Xmas Robots 2026** and the **Robotics Dream Keeper Challenge, Winter 2026** by D-Robotics. The RDK X5 board is sponsored by D-Robotics.
 
-> Status: **Stage 2 (design)**. The board cleared Ghana customs on Dec 11 and is on its way; the dataset, model and arm code are being built on a laptop until it arrives. Deadline: Dec 23. Progress is tracked in [ROADMAP.md](ROADMAP.md).
+> Status: **Stage 1 done (Dec 15), Stage 3 in progress.** The board arrived on Dec 14 and runs RDK OS 3.5.0 with the camera and YOLO on the BPU ([Stage 1 evidence](docs/evidence/)). Deadline: Dec 23. Progress is tracked in [ROADMAP.md](ROADMAP.md).
 
 ## How RDK is used
 
 | RDK X5 capability | What Elf-101 uses it for |
 |---|---|
 | BPU (10 TOPS) | Two models at once: YOLO fine-tuned on the hamper items, and a hand detector that pauses the arm |
-| Dual MIPI CSI / stereo camera | Depth for each detected object, so the arm knows where to reach without a hand-measured table height |
+| MIPI camera + shared-memory image pipeline | One camera feeds both models with zero-copy frames; with a fixed table height, a calibrated pixel-to-table mapping tells the arm where to reach |
 | 8x Cortex-A55 CPU | Packing planner and hamper ledger, inverse kinematics, servo control for the SO-101, the web page |
 | ROS 2 (TogetheROS.Bot) | The camera, detector, planner and arm talk over ROS 2 topics and actions |
-| GPIO | A physical emergency-stop button that cuts arm motion with no software in the way |
+| GPIO | A latching stop button, checked before every servo command (hardware backup: a switch in the servo power line) |
 
 ## Documents
 
@@ -23,11 +23,24 @@ Built for **Xmas Robots 2026** and the **Robotics Dream Keeper Challenge, Winter
 - [Engineering plan](docs/ENGINEERING_PLAN.md): bill of materials, risks, repository layout
 - [Roadmap](ROADMAP.md): stages and dates
 - [Dataset and model workflow](tools/README.md)
+- [Arm, camera and packing loop: setup and runbook](docs/ARM_SETUP.md)
+
+## Code
+
+| Path | What |
+|---|---|
+| `elf_core/` | Plain Python, tested on a laptop: hamper ledger, packing planner, hand-pause gate, SO-101 kinematics, camera-to-table model, arm motion and the packing loop |
+| `elf_hw/` | The SO-101 through LeRobot's `SO101Follower` (reuses the existing calibration) and the GPIO stop button |
+| `src/elf101_ros/` | ROS 2 package: `elf_node` and the launch file that starts the camera, both BPU detectors and the node |
+| `models/` | `dnn_node_example` config and class list for the item detector (the `.bin` isn't committed) |
+| `notebooks/train_item_detector.ipynb` | Colab: train YOLO11n, test against the 90 % target, compile the BPU `.bin` |
+| `tools/` | Photo capture, arm check and pose teaching, camera calibration, simulated packing run |
+| `cad/` | The toy cat (`toy_cat.stl`) and the script that generates it |
 
 ## Hardware
 
-- D-Robotics RDK X5 (sponsored) with the RDK stereo camera module
-- SO-101 robot arm (follower) with Feetech STS3215 servos
+- D-Robotics RDK X5, 4 GB (sponsored) with the RDK X5 camera module, plus a heatsink and fan (it throttles without them)
+- SO-101 robot arm (follower) with Feetech STS3215 servos and the ElRobot (NormaCore) parallel gripper
 - Momentary push button on a GPIO pin as an emergency stop
 - Small hamper items the gripper handles well: wrapped sweets, small biscuit packs and a 3D-printed toy cat; 3 small baskets and a tray
 

@@ -14,3 +14,5 @@ runs/
 config/ledger_state.json
 __pycache__/
 .pytest_cache/
+logs/
+.ipynb_checkpoints/

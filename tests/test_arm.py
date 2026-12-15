@@ -1,0 +1,143 @@
+import math, os, sys
+import numpy as np
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from elf_core.arm import ArmConfig, ElfArm, EStopError
+from elf_core.guard import MotionGate
+from elf_core.kinematics import SO101Kinematics
+from elf_core.ledger import Ledger
+from elf_core.packer import Detection, Packer, PackerConfig
+from elf_core.sim import SimBackend
+from elf_core.table import TableModel, fit_homography, apply_homography
+
+K = SO101Kinematics()
+
+
+def test_fk_matches_urdf_reference():
+    # values from MuJoCo's so101_new_calib.xml (gripperframe site) for the same angles
+    p = K.position([-21.1, 34.6, 47.4, -11.7, 13.0])
+    assert np.allclose(p, [0.21458, 0.06589, -0.09202], atol=2e-4)
+
+
+def test_ik_top_down_over_tray():
+    for xyz in [(0.20, 0.0, 0.03), (0.25, 0.08, 0.02), (0.15, -0.12, 0.05), (0.12, 0.0, 0.02)]:
+        for yaw in (0.0, 45.0, 90.0, None):
+            q, ok, info = K.ik(xyz, yaw, np.zeros(5))
+            assert ok, (xyz, yaw, info)
+            t = K.fk(q)
+            assert np.linalg.norm(t[:3, 3] - xyz) < 0.0015
+            assert t[2, 2] < -0.99                       # pointing down
+            if yaw is not None:                          # jaws along yaw (either way round)
+                x = t[:3, 0]
+                assert abs(abs(x[0] * math.cos(math.radians(yaw)) + x[1] * math.sin(math.radians(yaw)))) > 0.99
+
+
+def test_homography_recovers_mapping():
+    h_true = np.array([[0.0004, 0.00002, 0.12], [0.00001, -0.0004, 0.15], [1e-6, 2e-6, 1.0]])
+    px = [(50, 40), (600, 60), (580, 420), (70, 400), (320, 240), (200, 300)]
+    pts = [apply_homography(h_true, p) for p in px]
+    h = fit_homography(px, pts)
+    for p in [(100, 100), (500, 350)]:
+        assert np.allclose(apply_homography(h, p), apply_homography(h_true, p), atol=1e-6)
+
+
+# ----------------------------------------------------------------- arm + packer on the simulator
+
+def make_rig(gate=None):
+    poses = {"rest": {"shoulder_pan": 0, "shoulder_lift": -60, "elbow_flex": 60, "wrist_flex": 70,
+                      "wrist_roll": 0, "gripper": 5},
+             **{f"hamper_{i}": {"shoulder_pan": -60 + 40 * i, "shoulder_lift": -20, "elbow_flex": 20,
+                                "wrist_flex": 70, "wrist_roll": 0, "gripper": 5} for i in range(3)}}
+    cfg = ArmConfig(rate_hz=50, max_speed_deg_s=600, slow_speed_deg_s=600, poses=poses)
+    sim = SimBackend()
+    t = [0.0]
+    arm = ElfArm(sim, cfg, K, gate=gate, clock=lambda: t[0], sleep=lambda s: t.__setitem__(0, t[0] + s))
+    # camera looking down with image "up" pointing away from the arm: a 640x480 image
+    # covers x 0.14..0.26 m and y +0.12..-0.12 m
+    h = [[0, 0.00025, 0.14], [-0.000375, 0, 0.12], [0, 0, 1]]
+    table = TableModel(h, table_z=0.0, tray=[(0.13, 0.13), (0.27, 0.13), (0.27, -0.13), (0.13, -0.13)])
+    return sim, arm, table, t
+
+
+def test_pick_detects_empty_grasp():
+    sim, arm, _, _ = make_rig()
+    sim.object_width_pct = None
+    assert arm.pick(0.22, 0.0, 0.01, 0.0) is False
+    sim.object_width_pct = 30.0
+    assert arm.pick(0.22, 0.0, 0.01, 0.0) is True
+
+
+def test_packing_run_fills_hampers_in_order():
+    sim, arm, table, _ = make_rig()
+    sim.object_width_pct = 30.0
+    led = Ledger({"sweet": 3, "biscuit": 2, "toy": 1}, 3)
+    packer = Packer(led, arm, table, PackerConfig(), log=lambda *_: None)
+    tray = ([Detection("sweet", 0.9, 40 + 60 * i, 100, 30, 20) for i in range(9)]
+            + [Detection("biscuit", 0.85, 40 + 70 * i, 250, 50, 30) for i in range(6)]
+            + [Detection("toy", 0.8, 100 + 120 * i, 380, 40, 40) for i in range(3)])
+    results = []
+    while True:
+        r = packer.step(tray)
+        if r["action"] == "done":
+            break
+        assert r["action"] == "packed", r
+        results.append(r)
+        picked = packer.history[-1]["xyz"]
+        tray = [d for d in tray if not np.allclose(
+            [*table.to_table(*d.center)], picked[:2], atol=1e-4)]
+    assert len(results) == 18
+    assert all(led.is_complete(h) for h in range(3))
+    assert [rec["hamper"] for rec in packer.history[:6]] == [0] * 6
+
+
+def test_failed_spot_is_skipped_after_two_misses():
+    sim, arm, table, _ = make_rig()
+    sim.object_width_pct = None        # every grasp comes up empty
+    led = Ledger({"sweet": 1}, 1)
+    packer = Packer(led, arm, table, PackerConfig(), log=lambda *_: None)
+    tray = [Detection("sweet", 0.9, 300, 200, 30, 20)]
+    assert packer.step(tray)["action"] == "missed"
+    assert packer.step(tray)["action"] == "missed"
+    assert packer.step(tray)["action"] == "idle"
+    packer.tray_changed()
+    assert packer.step(tray)["action"] == "missed"
+
+
+def test_hand_pause_holds_then_resumes_and_estop_aborts():
+    gate = MotionGate(max_age=0.2, resume_delay=1.0)
+    sim, arm, _, t = make_rig(gate)
+    pauses = []
+    arm.on_pause = pauses.append
+    writes_before = sim.writes
+
+    # hand guard publishes "clear" every 50 ms, except a hand between t=0.5 and t=0.8
+    def tick(s):
+        t[0] += s
+        gate.update(not (0.5 <= t[0] < 0.8), t[0])
+    arm.sleep = tick
+    gate.update(True, -2.0); gate.update(True, 0.0)
+    arm.move_joints({"shoulder_pan": 80}, speed_deg_s=20)   # ~6 s move
+    assert pauses and 0.5 <= pauses[0] <= 0.55
+    assert sim.read()["shoulder_pan"] == 80
+    assert sim.writes > writes_before
+
+    gate.press_estop()
+    try:
+        arm.move_joints({"shoulder_pan": 0})
+        assert False, "should have stopped"
+    except EStopError:
+        pass
+    assert sim.read()["shoulder_pan"] == 80   # nothing sent after the press
+
+
+def test_perception_messages():
+    from types import SimpleNamespace as NS
+    from elf_core.perception import detections, hand_present
+    rect = lambda x, y, w, h: NS(x_offset=x, y_offset=y, width=w, height=h)
+    items = NS(targets=[NS(type="sweet", rois=[NS(type="sweet", rect=rect(10, 20, 30, 40), confidence=0.9)]),
+                        NS(type="cup", rois=[NS(type="cup", rect=rect(0, 0, 5, 5), confidence=0.9)])])
+    d = detections(items, ["sweet", "biscuit", "toy"])
+    assert len(d) == 1 and d[0].center == (25.0, 40.0)
+    people = NS(targets=[NS(type="person", rois=[NS(type="body", rect=rect(0, 0, 1, 1), confidence=0.0),
+                                                  NS(type="hand", rect=rect(0, 0, 1, 1), confidence=0.0)])])
+    assert hand_present(people)
+    assert not hand_present(NS(targets=[]))

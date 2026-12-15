@@ -1,0 +1,227 @@
+"""Builds train_item_detector.ipynb from the cells below (keeps the notebook diff-able).
+
+    python notebooks/make_notebook.py
+"""
+import os
+
+import nbformat as nbf
+
+md, code = nbf.v4.new_markdown_cell, nbf.v4.new_code_cell
+cells = [
+md("""# Elf-101 item detector: train, test, compile for the RDK X5
+
+Runs top to bottom on **Google Colab with a GPU** (Runtime → Change runtime type → T4 GPU).
+
+1. Load your labelled photos (YOLO format zip from Roboflow or Label Studio)
+2. Split into train / val / test
+3. Fine-tune YOLO11n at 640×640 on `sweet`, `biscuit`, `toy`
+4. Measure against the proposal's target: **≥ 90 % of items found and named** on the test images
+5. Export ONNX the RDK Model Zoo way (6 outputs, `[cls, box] × 3`)
+6. Compile to a BPU `.bin` with the RDK X5 toolchain (`hb_mapper`, x86 only, so Colab works)
+7. Save `elf_items_bayese_640x640_nv12.bin` to Drive → copy to `~/elf101/models/` on the board
+
+Class order matters: **sweet = 0, biscuit = 1, toy = 2** (same as `models/elf_items.list`)."""),
+md("## 0. Settings"),
+code("""# Where your labelled dataset zip is (upload it to Drive first)
+DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_yolo.zip"
+OUT_DIR     = "/content/drive/MyDrive/elf101/model"     # results are copied here
+
+CLASSES   = ["sweet", "biscuit", "toy"]
+TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 test, ~15 val
+MODEL     = "yolo11n.pt"
+EPOCHS, IMGSZ, BATCH = 150, 640, 16
+MIN_CONF  = 0.6        # the same threshold elf_node uses (config/elf.json items.min_conf)
+SEED      = 101"""),
+code("""from google.colab import drive
+drive.mount("/content/drive")
+!nvidia-smi --query-gpu=name,memory.total --format=csv
+!pip -q install ultralytics onnx"""),
+md("""## 1. Load the dataset
+
+Accepts any YOLO-format export: Roboflow (`train/valid/test/images|labels` + `data.yaml`) or
+Label Studio (`images/`, `labels/`, `classes.txt`). All image/label pairs are pooled and
+re-split here, and class ids are remapped by **name** to the order above, so the export's
+own order doesn't matter."""),
+code("""import glob, os, random, shutil, zipfile, yaml
+from pathlib import Path
+
+RAW = Path("/content/raw"); DS = Path("/content/elf_items")
+shutil.rmtree(RAW, ignore_errors=True); shutil.rmtree(DS, ignore_errors=True)
+zipfile.ZipFile(DATASET_ZIP).extractall(RAW)
+
+# class names as the export numbered them
+names = None
+for y in RAW.rglob("data.yaml"):
+    n = yaml.safe_load(open(y))["names"]
+    names = list(n.values()) if isinstance(n, dict) else list(n)
+for c in RAW.rglob("classes.txt"):
+    names = [l.strip() for l in open(c) if l.strip()]
+assert names, "no data.yaml or classes.txt in the zip"
+remap = {}
+for i, n in enumerate(names):
+    key = n.strip().lower().rstrip("s")              # 'sweets' -> 'sweet'
+    match = [c for c in CLASSES if c == key or c.startswith(key) or key.startswith(c)]
+    assert match, f"class '{n}' in the export isn't one of {CLASSES}"
+    remap[i] = CLASSES.index(match[0])
+print("export classes:", names, "-> remap", remap)
+
+IMG_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
+pairs = []
+for img in RAW.rglob("*"):
+    if img.suffix.lower() not in IMG_EXT:
+        continue
+    cands = [img.parent.parent / "labels" / (img.stem + ".txt"), img.with_suffix(".txt")]
+    lab = next((c for c in cands if c.exists()), None)
+    if lab is None:
+        print("no label, skipped:", img.name); continue
+    pairs.append((img, lab))
+print(len(pairs), "labelled images")"""),
+code("""random.seed(SEED)
+random.shuffle(pairs)
+n_test = max(1, round(len(pairs) * TEST_FRACTION)); n_val = max(1, round(len(pairs) * VAL_FRACTION))
+splits = {"test": pairs[:n_test], "val": pairs[n_test:n_test + n_val], "train": pairs[n_test + n_val:]}
+counts = {s: {c: 0 for c in CLASSES} for s in splits}
+for split, items in splits.items():
+    (DS / "images" / split).mkdir(parents=True); (DS / "labels" / split).mkdir(parents=True)
+    for i, (img, lab) in enumerate(items):
+        stem = f"{split}_{i:04d}"
+        shutil.copy(img, DS / "images" / split / (stem + img.suffix.lower()))
+        lines = []
+        for l in open(lab):
+            p = l.split()
+            if len(p) == 5:
+                cls = remap[int(p[0])]; counts[split][CLASSES[cls]] += 1
+                lines.append(" ".join([str(cls)] + p[1:]))
+        (DS / "labels" / split / (stem + ".txt")).write_text("\\n".join(lines) + "\\n")
+yaml.safe_dump({"path": str(DS), "train": "images/train", "val": "images/val", "test": "images/test",
+                "names": {i: c for i, c in enumerate(CLASSES)}}, open(DS / "data.yaml", "w"))
+for s in splits:
+    print(f"{s:5s} {len(splits[s]):4d} images  objects: {counts[s]}")"""),
+md("""## 2. Train
+
+The camera looks straight down, so vertical flips are as realistic as horizontal ones.
+Everything else is Ultralytics' default augmentation."""),
+code("""from ultralytics import YOLO
+model = YOLO(MODEL)
+model.train(data=str(DS / "data.yaml"), epochs=EPOCHS, imgsz=IMGSZ, batch=BATCH, patience=30,
+            flipud=0.5, fliplr=0.5, seed=SEED, project="/content/runs", name="elf_items", exist_ok=True)
+BEST = "/content/runs/elf_items/weights/best.pt"
+print(BEST)"""),
+md("""## 3. Test against the proposal target
+
+Standard mAP on the held-out test split, then the proposal's metric: an item counts as
+**found and named** when a detection with confidence ≥ `MIN_CONF` overlaps it with IoU ≥ 0.5
+and has the right class. Also reported: wrong-class detections and extra boxes on nothing."""),
+code("""import numpy as np
+best = YOLO(BEST)
+m = best.val(data=str(DS / "data.yaml"), split="test", imgsz=IMGSZ, conf=0.001, plots=True,
+             project="/content/runs", name="elf_items_test", exist_ok=True)
+print(f"test mAP50 {m.box.map50:.3f}  mAP50-95 {m.box.map:.3f}")
+
+def iou(a, b):
+    x1, y1 = max(a[0], b[0]), max(a[1], b[1]); x2, y2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter + 1e-9)
+
+found = total = wrong_class = extra = 0
+per_class = {c: [0, 0] for c in CLASSES}
+for img in sorted((DS / "images" / "test").iterdir()):
+    r = best.predict(str(img), imgsz=IMGSZ, conf=MIN_CONF, verbose=False)[0]
+    h, w = r.orig_shape
+    gts = []
+    for l in open(DS / "labels" / "test" / (img.stem + ".txt")):
+        p = l.split()
+        if len(p) == 5:
+            c, cx, cy, bw, bh = int(p[0]), *map(float, p[1:])
+            gts.append((c, [(cx-bw/2)*w, (cy-bh/2)*h, (cx+bw/2)*w, (cy+bh/2)*h]))
+    dets = [(int(c), b.tolist()) for c, b in zip(r.boxes.cls, r.boxes.xyxy)]
+    used = set()
+    for c, g in gts:
+        total += 1; per_class[CLASSES[c]][1] += 1
+        best_j, best_iou = None, 0.5
+        for j, (dc, db) in enumerate(dets):
+            if j not in used and iou(g, db) >= best_iou:
+                best_j, best_iou = j, iou(g, db)
+        if best_j is None:
+            continue
+        used.add(best_j)
+        if dets[best_j][0] == c:
+            found += 1; per_class[CLASSES[c]][0] += 1
+        else:
+            wrong_class += 1
+    extra += len(dets) - len(used)
+
+rate = found / max(total, 1)
+print(f"found and named: {found}/{total} = {rate:.1%}  (target >= 90%)  -> {'PASS' if rate >= 0.9 else 'BELOW TARGET'}")
+print(f"wrong class: {wrong_class}   boxes on nothing: {extra}")
+for c, (f, t) in per_class.items():
+    print(f"  {c:8s} {f}/{t}")"""),
+md("""If a class is below target: add photos of it in the poses it fails in (look at
+`/content/runs/elf_items_test/confusion_matrix.png`), relabel, retrain. Mixed up
+classes can also be merged in `CLASSES` as a last resort (engineering plan, risk 3)."""),
+md("""## 4. Export ONNX for the BPU (RDK Model Zoo)
+
+The Model Zoo's `export_monkey_patch.py` swaps YOLO's detection head for one that outputs
+the raw class and box maps per stride, in NHWC. The decoding (sigmoid, DFL, NMS) then
+runs after the BPU, inside `dnn_node_example`'s `ultralytics_yolo` parser."""),
+code("""!git clone -q --depth 1 -b rdk_x5 https://github.com/D-Robotics/rdk_model_zoo.git /content/rdk_model_zoo
+CONV = "/content/rdk_model_zoo/samples/vision/ultralytics_yolo/conversion"
+WORK = Path("/content/export"); WORK.mkdir(exist_ok=True)
+shutil.copy(BEST, WORK / "elf_items.pt")
+!cd {WORK} && python {CONV}/export_monkey_patch.py --pt elf_items.pt
+import onnx
+om = onnx.load(str(WORK / "elf_items.onnx"))
+shapes = [[d.dim_value for d in o.type.tensor_type.shape.dim] for o in om.graph.output]
+print(shapes)
+assert shapes == [[1, 80, 80, 3], [1, 80, 80, 64], [1, 40, 40, 3], [1, 40, 40, 64],
+                  [1, 20, 20, 3], [1, 20, 20, 64]], "unexpected outputs: check the Ultralytics version"
+"""),
+md("""## 5. Compile to a `.bin` with the RDK X5 toolchain
+
+`hb_mapper` needs Python 3.10 on x86 Linux. Colab's Python is newer, so `uv` makes a
+separate 3.10 environment for it. Calibration uses 50 training images."""),
+code("""!pip -q install uv
+!uv venv -q -p 3.10 /content/rdkenv
+!uv pip install -q -p /content/rdkenv/bin/python rdkx5-yolo-mapper
+CAL = WORK / "cal_images"; shutil.rmtree(CAL, ignore_errors=True); CAL.mkdir()
+train_imgs = sorted((DS / "images" / "train").iterdir())
+for p in random.Random(SEED).sample(train_imgs, min(50, len(train_imgs))):
+    shutil.copy(p, CAL / p.name)
+!cd {WORK} && PATH=/content/rdkenv/bin:$PATH python {CONV}/mapper.py --onnx elf_items.onnx --cal-images cal_images --cal-sample-num 50 --output-dir {WORK}
+!ls -la {WORK}/*.bin"""),
+code("""BIN = WORK / "elf_items_bayese_640x640_nv12.bin"
+assert BIN.exists(), "mapper didn't produce the .bin: read the hb_mapper log above"
+!PATH=/content/rdkenv/bin:$PATH hb_model_info {BIN} | tail -30
+os.makedirs(OUT_DIR, exist_ok=True)
+for f in [BIN, WORK / "elf_items.onnx", Path(BEST)]:
+    shutil.copy(f, OUT_DIR)
+shutil.copytree("/content/runs/elf_items_test", f"{OUT_DIR}/test_report", dirs_exist_ok=True)
+open(f"{OUT_DIR}/test_result.txt", "w").write(
+    f"found and named {found}/{total} = {rate:.1%}, wrong class {wrong_class}, extra {extra}, "
+    f"mAP50 {m.box.map50:.3f}\\n")
+print("saved to", OUT_DIR)"""),
+md("""## 6. On the board
+
+```bash
+cp elf_items_bayese_640x640_nv12.bin ~/elf101/models/
+hrt_model_exec perf --model_file ~/elf101/models/elf_items_bayese_640x640_nv12.bin --thread_num 1   # FPS for the README
+ros2 launch elf101_ros elf101.launch.py packing:=false     # then open http://<board-ip>:8000
+```
+
+**Fallback** if the board's `dnn_node_example` rejects `ultralytics_yolo`: use the older
+`yolov8` parser, which wants the three box outputs left as int32. Remove their
+dequantize nodes (names are in the `hb_mapper` log, the outputs with 64 channels), then
+launch with `item_parser:=yolov8`:"""),
+code("""# Fallback only: list the dequantize nodes, then remove the three box ones.
+!PATH=/content/rdkenv/bin:$PATH hb_model_modifier {BIN} 2>&1 | grep -i dequant | head -20
+# !cd {WORK} && PATH=/content/rdkenv/bin:$PATH hb_model_modifier elf_items_bayese_640x640_nv12.bin \\
+#     -r "<box output 1>_HzDequantize" -r "<box output 2>_HzDequantize" -r "<box output 3>_HzDequantize"
+# The result is *_modified.bin: rename it to elf_items_bayese_640x640_nv12.bin on the board."""),
+]
+
+nb = nbf.v4.new_notebook(cells=cells, metadata={
+    "accelerator": "GPU", "colab": {"provenance": []},
+    "kernelspec": {"display_name": "Python 3", "name": "python3"}})
+out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "train_item_detector.ipynb")
+nbf.write(nb, out)
+print("wrote", out)

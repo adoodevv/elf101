@@ -1,0 +1,19 @@
+sunrise@ubuntu:~$ hrt_model_exec perf --model_file /opt/hobot/model/x5/basic/yolo11m_detect_bayese_640x640_nv12_modified.bin --thread_num 1
+[BPU_PLAT]BPU Platform Version(1.3.6)! soc info(x5)
+[HBRT] set log level as 0. version = 3.15.55.0
+[DNN] Runtime version = 1.24.5_(3.15.55 HBRT)
+[HorizonRT] The model builder version = 1.24.3
+Load model to DDR cost 646.65ms.
+Frame count: 200,  Thread Average: 97.665817 ms,  thread max latency: 104.397003 ms,  thread min latency: 45.219002 ms,  FPS: 10.233564
+
+Running condition:
+  Thread number is: 1
+  Frame count   is: 200
+  Program run time: 19544.163000 ms
+Perf result:
+  Frame totally latency is: 19533.164062 ms
+  Average    latency    is: 97.665817 ms
+  Frame      rate       is: 10.233234 FPS
+
+Note: measured with no heatsink or fan, right after a run that reached 91.4 C,
+so the board was thermally throttled. Re-measure with cooling for Stage 3.

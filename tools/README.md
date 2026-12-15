@@ -9,3 +9,13 @@
 4. **Export** ONNX (opset 11), then convert to a BPU `.bin` (nv12 input) with the RDK X5
    toolchain, using ~50 calibration images from the training set.
 5. **Measure** accuracy on the 50 test images; the target is ≥ 90%.
+
+## Arm and camera tools
+
+| Tool | Where | What |
+|---|---|---|
+| `arm_check.py` | laptop or board | read joints, check the kinematics, test the gripper, teach `rest` and hamper poses |
+| `calibrate_table.py` | board | pixel → table calibration from the item detector's own boxes |
+| `sim_packing.py` | anywhere | the full packing loop with a simulated arm |
+
+Details in [docs/ARM_SETUP.md](../docs/ARM_SETUP.md).

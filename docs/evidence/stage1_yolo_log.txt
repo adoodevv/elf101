@@ -1,0 +1,59 @@
+[example-3] [WARN] [1797340327.618630586] [dnn_example_node]: Sub img fps: 30.54, Smart fps: 30.72, recved img time delay ms: 38, pre process time ms: 4, infer time ms: 41, post process time ms: 3, pipeline time ms: 88
+[example-3] [WARN] [1797340328.620240295] [dnn_example_node]: Sub img fps: 30.33, Smart fps: 30.00, recved img time delay ms: 34, pre process time ms: 4, infer time ms: 59, post process time ms: 5, pipeline time ms: 103
+[example-3] [WARN] [1797340329.639437777] [dnn_example_node]: Sub img fps: 30.51, Smart fps: 30.42, recved img time delay ms: 38, pre process time ms: 4, infer time ms: 54, post process time ms: 4, pipeline time ms: 101
+[hobot_codec_republish-2] [WARN] [1797340329.715241763] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.37]
+[example-3] [WARN] [1797340330.167008470] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 5876, stamp: 1797340330_130575104, data size: 783360, comm delay [36.4257]ms
+[example-3] [WARN] [1797340330.651465003] [dnn_example_node]: Sub img fps: 30.30, Smart fps: 30.63, recved img time delay ms: 33, pre process time ms: 4, infer time ms: 51, post process time ms: 4, pipeline time ms: 93
+[example-3] [WARN] [1797340331.677689283] [dnn_example_node]: Sub img fps: 30.54, Smart fps: 30.24, recved img time delay ms: 38, pre process time ms: 6, infer time ms: 49, post process time ms: 4, pipeline time ms: 99
+[hobot_codec_republish-2] [WARN] [1797340331.712082371] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.572, pub jpeg, fps: 30.572, comm delay [35.6774]ms, codec delay [1.5161]ms
+[example-3] [WARN] [1797340332.700111446] [dnn_example_node]: Sub img fps: 30.27, Smart fps: 30.33, recved img time delay ms: 42, pre process time ms: 8, infer time ms: 45, post process time ms: 5, pipeline time ms: 102
+[example-3] [WARN] [1797340333.189231206] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 5968, stamp: 1797340333_158401024, data size: 783360, comm delay [30.8145]ms
+[example-3] [WARN] [1797340333.721100103] [dnn_example_node]: Sub img fps: 30.51, Smart fps: 30.39, recved img time delay ms: 36, pre process time ms: 8, infer time ms: 51, post process time ms: 5, pipeline time ms: 102
+[example-3] [WARN] [1797340334.736102020] [dnn_example_node]: Sub img fps: 30.21, Smart fps: 30.63, recved img time delay ms: 39, pre process time ms: 8, infer time ms: 40, post process time ms: 8, pipeline time ms: 97
+[hobot_codec_republish-2] [WARN] [1797340334.742861240] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.44]
+[example-3] [WARN] [1797340335.750545477] [dnn_example_node]: Sub img fps: 30.30, Smart fps: 30.45, recved img time delay ms: 33, pre process time ms: 5, infer time ms: 49, post process time ms: 4, pipeline time ms: 91
+[example-3] [WARN] [1797340336.191190285] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6059, stamp: 1797340336_153294848, data size: 783360, comm delay [37.8871]ms
+[example-3] [WARN] [1797340336.781687237] [dnn_example_node]: Sub img fps: 30.60, Smart fps: 30.10, recved img time delay ms: 41, pre process time ms: 9, infer time ms: 45, post process time ms: 4, pipeline time ms: 102
+[hobot_codec_republish-2] [WARN] [1797340336.818607765] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.4818, pub jpeg, fps: 30.4818, comm delay [35.7742]ms, codec delay [1.8710]ms
+[example-3] [WARN] [1797340337.799420521] [dnn_example_node]: Sub img fps: 30.10, Smart fps: 30.45, recved img time delay ms: 36, pre process time ms: 4, infer time ms: 54, post process time ms: 4, pipeline time ms: 99
+[example-3] [WARN] [1797340338.813089825] [dnn_example_node]: Sub img fps: 30.91, Smart fps: 30.63, recved img time delay ms: 34, pre process time ms: 4, infer time ms: 49, post process time ms: 5, pipeline time ms: 93
+[example-3] [WARN] [1797340339.221171563] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6151, stamp: 1797340339_181105664, data size: 783360, comm delay [40.0474]ms
+[hobot_codec_republish-2] [WARN] [1797340339.748523814] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.37]
+[example-3] [WARN] [1797340339.854064206] [dnn_example_node]: Sub img fps: 30.91, Smart fps: 21.11, recved img time delay ms: 39, pre process time ms: 9, infer time ms: 188, post process time ms: 4, pipeline time ms: 410
+[example-3] [WARN] [1797340340.874469063] [dnn_example_node]: Sub img fps: 30.01, Smart fps: 20.65, recved img time delay ms: 42, pre process time ms: 7, infer time ms: 195, post process time ms: 7, pipeline time ms: 443
+[hobot_codec_republish-2] [WARN] [1797340341.919066190] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.422, pub jpeg, fps: 30.422, comm delay [36.7742]ms, codec delay [2.3548]ms
+[example-3] [WARN] [1797340341.923454143] [dnn_example_node]: Sub img fps: 30.63, Smart fps: 19.98, recved img time delay ms: 35, pre process time ms: 9, infer time ms: 199, post process time ms: 5, pipeline time ms: 472
+[example-3] [WARN] [1797340342.247075452] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6243, stamp: 1797340342_208912896, data size: 783360, comm delay [38.1540]ms
+[example-3] [WARN] [1797340342.935831476] [dnn_example_node]: Sub img fps: 30.42, Smart fps: 20.75, recved img time delay ms: 34, pre process time ms: 4, infer time ms: 199, post process time ms: 4, pipeline time ms: 430
+[example-3] [WARN] [1797340343.979886554] [dnn_example_node]: Sub img fps: 30.21, Smart fps: 20.11, recved img time delay ms: 39, pre process time ms: 9, infer time ms: 189, post process time ms: 4, pipeline time ms: 487
+[hobot_codec_republish-2] [WARN] [1797340344.754214166] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.37]
+[example-3] [WARN] [1797340344.983495132] [dnn_example_node]: Sub img fps: 30.39, Smart fps: 20.94, recved img time delay ms: 36, pre process time ms: 9, infer time ms: 183, post process time ms: 4, pipeline time ms: 438
+[example-3] [WARN] [1797340345.275230451] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6335, stamp: 1797340345_236721664, data size: 783360, comm delay [38.5013]ms
+[example-3] [WARN] [1797340346.036951939] [dnn_example_node]: Sub img fps: 30.39, Smart fps: 19.94, recved img time delay ms: 37, pre process time ms: 8, infer time ms: 189, post process time ms: 4, pipeline time ms: 471
+[hobot_codec_republish-2] [WARN] [1797340347.023764682] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.3624, pub jpeg, fps: 30.3624, comm delay [36.2258]ms, codec delay [1.9032]ms
+[example-3] [WARN] [1797340347.040828773] [dnn_example_node]: Sub img fps: 30.42, Smart fps: 20.92, recved img time delay ms: 41, pre process time ms: 4, infer time ms: 181, post process time ms: 3, pipeline time ms: 455
+[example-3] [WARN] [1797340348.092785668] [dnn_example_node]: Sub img fps: 30.69, Smart fps: 20.00, recved img time delay ms: 42, pre process time ms: 9, infer time ms: 187, post process time ms: 4, pipeline time ms: 487
+[example-3] [WARN] [1797340348.299903142] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6427, stamp: 1797340348_263977728, data size: 783360, comm delay [35.9077]ms
+[example-3] [WARN] [1797340349.099620216] [dnn_example_node]: Sub img fps: 30.19, Smart fps: 20.85, recved img time delay ms: 42, pre process time ms: 5, infer time ms: 185, post process time ms: 3, pipeline time ms: 441
+[hobot_codec_republish-2] [WARN] [1797340349.755332182] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.40]
+[example-3] [WARN] [1797340350.150953465] [dnn_example_node]: Sub img fps: 30.42, Smart fps: 20.00, recved img time delay ms: 33, pre process time ms: 9, infer time ms: 190, post process time ms: 4, pipeline time ms: 472
+[example-3] [WARN] [1797340351.162404026] [dnn_example_node]: Sub img fps: 30.63, Smart fps: 20.77, recved img time delay ms: 42, pre process time ms: 5, infer time ms: 187, post process time ms: 4, pipeline time ms: 464
+[example-3] [WARN] [1797340351.330188198] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6519, stamp: 1797340351_291094272, data size: 783360, comm delay [39.0869]ms
+[hobot_codec_republish-2] [WARN] [1797340352.113353900] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.8151, pub jpeg, fps: 30.8151, comm delay [35.8387]ms, codec delay [2.1613]ms
+[example-3] [WARN] [1797340352.197214267] [dnn_example_node]: Sub img fps: 29.97, Smart fps: 20.29, recved img time delay ms: 39, pre process time ms: 9, infer time ms: 180, post process time ms: 4, pipeline time ms: 479
+[example-3] [WARN] [1797340353.215460403] [dnn_example_node]: Sub img fps: 30.51, Smart fps: 20.63, recved img time delay ms: 42, pre process time ms: 9, infer time ms: 188, post process time ms: 3, pipeline time ms: 444
+[example-3] [WARN] [1797340354.263942285] [dnn_example_node]: Sub img fps: 30.45, Smart fps: 20.06, recved img time delay ms: 35, pre process time ms: 9, infer time ms: 189, post process time ms: 4, pipeline time ms: 472
+[example-3] [WARN] [1797340354.353608144] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6611, stamp: 1797340354_318283264, data size: 783360, comm delay [35.3055]ms
+[hobot_codec_republish-2] [WARN] [1797340354.784585263] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.43]
+[example-3] [WARN] [1797340355.276573530] [dnn_example_node]: Sub img fps: 30.48, Smart fps: 20.75, recved img time delay ms: 33, pre process time ms: 6, infer time ms: 189, post process time ms: 4, pipeline time ms: 432
+[example-3] [WARN] [1797340356.319732123] [dnn_example_node]: Sub img fps: 30.30, Smart fps: 20.13, recved img time delay ms: 32, pre process time ms: 4, infer time ms: 188, post process time ms: 4, pipeline time ms: 488
+[hobot_codec_republish-2] [WARN] [1797340357.220458324] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.4818, pub jpeg, fps: 30.4818, comm delay [36.8387]ms, codec delay [2.6452]ms
+[example-3] [WARN] [1797340357.332681831] [dnn_example_node]: Sub img fps: 30.45, Smart fps: 20.81, recved img time delay ms: 41, pre process time ms: 8, infer time ms: 188, post process time ms: 7, pipeline time ms: 448
+[example-3] [WARN] [1797340357.384923966] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6703, stamp: 1797340357_345517056, data size: 783360, comm delay [39.3895]ms
+[example-3] [WARN] [1797340358.376534438] [dnn_example_node]: Sub img fps: 30.48, Smart fps: 20.10, recved img time delay ms: 38, pre process time ms: 9, infer time ms: 187, post process time ms: 6, pipeline time ms: 472
+[example-3] [WARN] [1797340359.384250684] [dnn_example_node]: Sub img fps: 30.51, Smart fps: 29.70, recved img time delay ms: 39, pre process time ms: 4, infer time ms: 118, post process time ms: 4, pipeline time ms: 295
+[hobot_codec_republish-2] [WARN] [1797340359.786512679] [hobot_codec_encoder_5fe82e36]: Pub img fps [30.39]
+[example-3] [WARN] [1797340360.392361774] [dnn_example_node]: Sub img fps: 30.45, Smart fps: 30.75, recved img time delay ms: 39, pre process time ms: 9, infer time ms: 124, post process time ms: 4, pipeline time ms: 283
+[example-3] [WARN] [1797340360.409673371] [dnn_example_node]: Recved img encoding: nv12, h: 544, w: 960, step: 960, index: 6795, stamp: 1797340360_372803072, data size: 783360, comm delay [36.8521]ms
+[example-3] [WARN] [1797340361.415123663] [dnn_example_node]: Sub img fps: 30.07, Smart fps: 30.36, recved img time delay ms: 35, pre process time ms: 9, infer time ms: 123, post process time ms: 5, pipeline time ms: 286
+[hobot_codec_republish-2] [WARN] [1797340362.325795797] [hobot_codec_encoder_5fe82e36]: sub nv12 960x544, fps: 30.3922, pub jpeg, fps: 30.3922, comm delay [36.2581]ms, codec delay [2.5484]ms
