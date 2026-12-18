@@ -37,7 +37,7 @@
     ],
     "min_conf": 0.6,
     "grasp_height_m": {
-      "sweet": 0.007,
+      "sweet": 0.004,
       "cat": 0.012,
       "tree": 0.007
     }
