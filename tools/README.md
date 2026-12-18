@@ -6,7 +6,7 @@
    already be in its final position above the tray. (`capture_images.py` does the same with
    a USB webcam on a laptop.)
 2. **Label** with Label Studio or Roboflow, YOLO format, classes in this order:
-   `sweet, biscuit, toy`. Hold back 50 images as the test set.
+   `sweet, cat, tree`. Hold back 50 images as the test set.
 3. **Train** YOLO11n (or YOLOv8n) at 640×640 with Ultralytics, on the laptop or a free Colab GPU.
 4. **Export** ONNX (opset 11), then convert to a BPU `.bin` (nv12 input) with the RDK X5
    toolchain, using ~50 calibration images from the training set.

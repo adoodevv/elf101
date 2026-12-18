@@ -69,11 +69,11 @@ def test_pick_detects_empty_grasp():
 def test_packing_run_fills_hampers_in_order():
     sim, arm, table, _ = make_rig()
     sim.object_width_pct = 30.0
-    led = Ledger({"sweet": 3, "biscuit": 2, "toy": 1}, 3)
+    led = Ledger({"sweet": 2, "cat": 1, "tree": 1}, 3)
     packer = Packer(led, arm, table, PackerConfig(), log=lambda *_: None)
-    tray = ([Detection("sweet", 0.9, 40 + 60 * i, 100, 30, 20) for i in range(9)]
-            + [Detection("biscuit", 0.85, 40 + 70 * i, 250, 50, 30) for i in range(6)]
-            + [Detection("toy", 0.8, 100 + 120 * i, 380, 40, 40) for i in range(3)])
+    tray = ([Detection("sweet", 0.9, 40 + 60 * i, 100, 30, 20) for i in range(6)]
+            + [Detection("cat", 0.85, 60 + 110 * i, 250, 50, 32) for i in range(3)]
+            + [Detection("tree", 0.8, 100 + 120 * i, 380, 60, 32) for i in range(3)])
     results = []
     while True:
         r = packer.step(tray)
@@ -84,9 +84,9 @@ def test_packing_run_fills_hampers_in_order():
         picked = packer.history[-1]["xyz"]
         tray = [d for d in tray if not np.allclose(
             [*table.to_table(*d.center)], picked[:2], atol=1e-4)]
-    assert len(results) == 18
+    assert len(results) == 12
     assert all(led.is_complete(h) for h in range(3))
-    assert [rec["hamper"] for rec in packer.history[:6]] == [0] * 6
+    assert [rec["hamper"] for rec in packer.history[:4]] == [0] * 4
 
 
 def test_failed_spot_is_skipped_after_two_misses():
@@ -135,7 +135,7 @@ def test_perception_messages():
     rect = lambda x, y, w, h: NS(x_offset=x, y_offset=y, width=w, height=h)
     items = NS(targets=[NS(type="sweet", rois=[NS(type="sweet", rect=rect(10, 20, 30, 40), confidence=0.9)]),
                         NS(type="cup", rois=[NS(type="cup", rect=rect(0, 0, 5, 5), confidence=0.9)])])
-    d = detections(items, ["sweet", "biscuit", "toy"])
+    d = detections(items, ["sweet", "cat", "tree"])
     assert len(d) == 1 and d[0].center == (25.0, 40.0)
     people = NS(targets=[NS(type="person", rois=[NS(type="body", rect=rect(0, 0, 1, 1), confidence=0.0),
                                                   NS(type="hand", rect=rect(0, 0, 1, 1), confidence=0.0)])])

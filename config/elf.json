@@ -32,14 +32,14 @@
   "items": {
     "classes": [
       "sweet",
-      "biscuit",
-      "toy"
+      "cat",
+      "tree"
     ],
     "min_conf": 0.6,
     "grasp_height_m": {
-      "sweet": 0.006,
-      "biscuit": 0.008,
-      "toy": 0.012
+      "sweet": 0.007,
+      "cat": 0.012,
+      "tree": 0.007
     }
   },
   "detector": {

@@ -42,7 +42,7 @@ Built for **Xmas Robots 2026** and the **Robotics Dream Keeper Challenge, Winter
 - D-Robotics RDK X5, 4 GB (sponsored) with the RDK X5 camera module, plus a heatsink and fan (it reached 91 °C without them)
 - SO-101 robot arm (follower) with Feetech STS3215 servos and the ElRobot (NormaCore) parallel gripper
 - Momentary push button on a GPIO pin as an emergency stop
-- Small hamper items the gripper handles well: wrapped sweets, small biscuit packs and a 3D-printed toy cat; 3 small baskets and a tray
+- Hamper items the gripper handles well: wrapped Milo cubes and two 3D-printed toys, a cat and a Christmas tree (`cad/`); 3 small boxes as hampers and a tray
 
 ## Run the core logic tests
 

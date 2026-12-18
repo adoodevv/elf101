@@ -14,19 +14,19 @@ Runs top to bottom on **Google Colab with a GPU** (Runtime → Change runtime ty
 
 1. Load your labelled photos (YOLO format zip from Roboflow or Label Studio)
 2. Split into train / val / test
-3. Fine-tune YOLO11n at 640×640 on `sweet`, `biscuit`, `toy`
+3. Fine-tune YOLO11n at 640×640 on `sweet`, `cat`, `tree`
 4. Measure against the proposal's target: **≥ 90 % of items found and named** on the test images
 5. Export ONNX the RDK Model Zoo way (6 outputs, `[cls, box] × 3`)
 6. Compile to a BPU `.bin` with the RDK X5 toolchain (`hb_mapper`, x86 only, so Colab works)
 7. Save `elf_items_bayese_640x640_nv12.bin` to Drive → copy to `~/elf101/models/` on the board
 
-Class order matters: **sweet = 0, biscuit = 1, toy = 2** (same as `models/elf_items.list`)."""),
+Class order matters: **sweet = 0, cat = 1, tree = 2** (same as `models/elf_items.list`)."""),
 md("## 0. Settings"),
 code("""# Where your labelled dataset zip is (upload it to Drive first)
 DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_yolo.zip"
 OUT_DIR     = "/content/drive/MyDrive/elf101/model"     # results are copied here
 
-CLASSES   = ["sweet", "biscuit", "toy"]
+CLASSES   = ["sweet", "cat", "tree"]
 TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 test, ~15 val
 MODEL     = "yolo11n.pt"
 EPOCHS, IMGSZ, BATCH = 150, 640, 16

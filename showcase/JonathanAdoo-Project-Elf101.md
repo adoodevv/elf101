@@ -10,7 +10,7 @@
 
 ## Summary
 
-Elf-101 turns a low-cost SO-101 robot arm into a Christmas hamper packing helper, with the RDK X5 as its only computer. Volunteers pour small donated items into a tray: wrapped sweets, small biscuit packs and a 3D-printed toy cat. Elf-101 recognises each item, packs it into the hamper that still needs it, and keeps a live count so every hamper matches the recipe (3 hampers × 3 sweets, 2 biscuits, 1 toy). It pauses whenever a hand enters its workspace, so people can keep working beside it.
+Elf-101 turns a low-cost SO-101 robot arm into a Christmas hamper packing helper, with the RDK X5 as its only computer. Volunteers pour small donated items into a tray: wrapped Milo cubes and two 3D-printed toys, a cat and a Christmas tree. Elf-101 recognises each item, packs it into the hamper that still needs it, and keeps a live count so every hamper matches the recipe (3 hampers × 2 sweets, 1 cat, 1 tree). It pauses whenever a hand enters its workspace, so people can keep working beside it.
 
 Most detection demos stop at boxes on a screen. Here every detection has to end in a correct, physical placement, and the robot shares the table with people. Two models run on the BPU at once: a YOLO item detector fine-tuned on the actual items, and D-Robotics' hand detector, which gates every arm command.
 

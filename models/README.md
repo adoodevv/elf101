@@ -20,4 +20,4 @@ relative paths into absolute ones, so the node can start from any directory.
   parser, update TogetheROS (`sudo apt update && sudo apt upgrade`), or use
   `"dnn_Parser": "yolov8"`, which needs the bbox outputs' dequantize nodes removed with
   `hb_model_modifier` (see the notebook's last cell).
-- `elf_items.list` must keep the training class order: sweet, biscuit, toy.
+- `elf_items.list` must keep the training class order: sweet, cat, tree.

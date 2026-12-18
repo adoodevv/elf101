@@ -26,7 +26,7 @@ POSES = {"rest": {"shoulder_pan": 0, "shoulder_lift": -95, "elbow_flex": 90, "wr
                             "wrist_flex": 70, "wrist_roll": 0, "gripper": 5} for i in range(3)}}
 H = [[0, 0.00025, 0.14], [-0.000375, 0, 0.12], [0, 0, 1]]     # 640x480 image -> 12 x 24 cm tray
 TRAY = [(0.14, 0.12), (0.26, 0.12), (0.26, -0.12), (0.14, -0.12)]
-SIZE = {"sweet": (30, 22), "biscuit": (60, 36), "toy": (48, 30)}
+SIZE = {"sweet": (24, 20), "cat": (54, 34), "tree": (66, 35)}
 
 
 def main():
