@@ -53,9 +53,10 @@ class ArmConfig:
     jaw_yaw_offset_deg: float = 0.0     # set to 90 if the jaws close along TCP y, not x
     # The servos stop a few degrees short of their goal under the arm's weight. After a
     # precise move, read the joints and nudge the goal until they match (see settle()).
-    settle_iters: int = 4
+    settle_iters: int = 6
+    settle_gain: float = 0.6            # <1: the servos overshoot small nudges (stiction)
     settle_wait_s: float = 0.15
-    settle_tol_deg: float = 0.8
+    settle_tol_deg: float = 0.6
     settle_max_deg: float = 10.0
     poses: dict = field(default_factory=dict)  # "rest", "hamper_0".. : {motor: value}
 
@@ -154,7 +155,7 @@ class ElfArm:
             if max(abs(e) for e in err.values()) <= c.settle_tol_deg:
                 break
             for j in JOINTS:
-                corr[j] = float(np.clip(corr[j] + err[j], -c.settle_max_deg, c.settle_max_deg))
+                corr[j] = float(np.clip(corr[j] + c.settle_gain * err[j], -c.settle_max_deg, c.settle_max_deg))
             self._send({**(self._goal or q), **{j: target[j] + corr[j] for j in JOINTS}})
         return corr
 
