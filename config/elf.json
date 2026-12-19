@@ -24,10 +24,38 @@
     "grasp_tilt_deg": 5
   },
   "poses": {
-    "rest": null,
-    "hamper_0": null,
-    "hamper_1": null,
-    "hamper_2": null
+    "rest": {
+      "shoulder_pan": -4.6,
+      "shoulder_lift": -104.0,
+      "elbow_flex": 96.4,
+      "wrist_flex": 70.4,
+      "wrist_roll": 104.4,
+      "gripper": 1.2
+    },
+    "hamper_0": {
+      "shoulder_pan": -55.6,
+      "shoulder_lift": -37.2,
+      "elbow_flex": 22.0,
+      "wrist_flex": 75.2,
+      "wrist_roll": 104.3,
+      "gripper": 1.2
+    },
+    "hamper_1": {
+      "shoulder_pan": 61.4,
+      "shoulder_lift": -7.2,
+      "elbow_flex": -7.4,
+      "wrist_flex": 75.3,
+      "wrist_roll": 104.4,
+      "gripper": 1.2
+    },
+    "hamper_2": {
+      "shoulder_pan": 33.7,
+      "shoulder_lift": 57.7,
+      "elbow_flex": -91.3,
+      "wrist_flex": 59.7,
+      "wrist_roll": 104.4,
+      "gripper": 1.2
+    }
   },
   "items": {
     "classes": [
