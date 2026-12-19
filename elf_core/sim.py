@@ -15,6 +15,7 @@ class SimBackend:
         if start:
             self.q.update(start)
         self.object_width_pct: float | None = None   # set by the test/sim before a grasp
+        self.sag: dict = {}                           # degrees each joint stops short, like the real servos
         self.writes = 0
 
     def read(self) -> dict:
@@ -25,7 +26,7 @@ class SimBackend:
         for m, v in goal.items():
             if m == "gripper" and self.object_width_pct is not None:
                 v = max(v, self.object_width_pct)
-            self.q[m] = float(v)
+            self.q[m] = float(v) - self.sag.get(m, 0.0)
 
     def disconnect(self, release_torque: bool = True) -> None:
         pass

@@ -66,6 +66,23 @@ def test_pick_detects_empty_grasp():
     assert arm.pick(0.22, 0.0, 0.01, 0.0) is True
 
 
+def test_pick_corrects_servo_sag():
+    sim, arm, table, kin = make_rig()
+    sim.object_width_pct = 30.0
+    sim.sag = {"shoulder_lift": -1.5, "elbow_flex": -4.5, "wrist_flex": 0.5}   # as measured on the real arm
+    target = np.array([0.22, 0.03, 0.01])
+    seen = []
+    real_close = arm.gripper
+    def gripper(pct, settle_s=0.0):
+        if pct == arm.cfg.gripper_close_pct:
+            seen.append(arm.tcp())
+        return real_close(pct, settle_s)
+    arm.gripper = gripper
+    assert arm.pick(*target, 0.0) is True
+    err_mm = np.linalg.norm(seen[0] - target) * 1000
+    assert err_mm < 2.0, err_mm
+
+
 def test_packing_run_fills_hampers_in_order():
     sim, arm, table, _ = make_rig()
     sim.object_width_pct = 30.0

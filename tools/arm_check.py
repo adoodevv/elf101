@@ -102,6 +102,10 @@ def main():
                     if input("  move there slowly? [y/N] ").lower() == "y":
                         need_torque()
                         arm.move_joints(q, SLOW)
+                        print("  before correction:")
+                        show(arm, kin)
+                        corr = arm.settle(q)
+                        print("  after correction (" + "  ".join(f"{j} {corr[j]:+.1f}" for j in JOINTS) + "):")
                         show(arm, kin)
                 elif cmd == "q":
                     break

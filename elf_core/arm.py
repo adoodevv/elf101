@@ -51,6 +51,12 @@ class ArmConfig:
     gripper_settle_s: float = 0.5
     release_settle_s: float = 0.4
     jaw_yaw_offset_deg: float = 0.0     # set to 90 if the jaws close along TCP y, not x
+    # The servos stop a few degrees short of their goal under the arm's weight. After a
+    # precise move, read the joints and nudge the goal until they match (see settle()).
+    settle_iters: int = 4
+    settle_wait_s: float = 0.15
+    settle_tol_deg: float = 0.8
+    settle_max_deg: float = 10.0
     poses: dict = field(default_factory=dict)  # "rest", "hamper_0".. : {motor: value}
 
     @classmethod
@@ -135,6 +141,27 @@ class ElfArm:
             if rest > 0:
                 self.sleep(rest)
 
+    def settle(self, target: dict, corr: dict | None = None) -> dict:
+        """Nudge the goal until the measured arm joints match `target`. Starts from the
+        correction `corr` (degrees per joint) and returns the one it ended with, so the
+        next nearby moves can reuse it. The gripper is left alone."""
+        c = self.cfg
+        corr = {j: float((corr or {}).get(j, 0.0)) for j in JOINTS}
+        for _ in range(c.settle_iters):
+            self.sleep(c.settle_wait_s)
+            q = self.read()
+            err = {j: target[j] - q[j] for j in JOINTS}
+            if max(abs(e) for e in err.values()) <= c.settle_tol_deg:
+                break
+            for j in JOINTS:
+                corr[j] = float(np.clip(corr[j] + err[j], -c.settle_max_deg, c.settle_max_deg))
+            self._send({**(self._goal or q), **{j: target[j] + corr[j] for j in JOINTS}})
+        return corr
+
+    @staticmethod
+    def offset(waypoints: list[dict], corr: dict) -> list[dict]:
+        return [{**q, **{j: q[j] + corr.get(j, 0.0) for j in JOINTS}} for q in waypoints]
+
     def move_pose(self, name: str, speed_deg_s: float | None = None) -> None:
         if name not in self.cfg.poses:
             raise KeyError(f"pose '{name}' is not taught yet: run tools/arm_check.py")
@@ -192,8 +219,11 @@ class ElfArm:
         up = self.plan_line(grasp, lift, yaw_deg, seed=down[-1])
 
         self.move_joints({**hover_q, "gripper": c.gripper_open_pct})
-        self.follow(down, c.slow_speed_deg_s)
+        corr = self.settle(hover_q)                       # line up above the item
+        self.follow(self.offset(down, corr), c.slow_speed_deg_s)
+        corr = self.settle(down[-1], corr)                # and at the grasp point
         self.gripper(c.gripper_close_pct, c.gripper_settle_s)
+        up = self.offset(up, corr)
         if not self.holding():
             self.follow(up)
             return False
