@@ -179,8 +179,22 @@ class ElfArm:
               seed: dict | None = None) -> dict:
         seed = seed or self._goal or self.read()
         tilt = self.cfg.max_tilt_deg if max_tilt_deg is None else max_tilt_deg
-        yaw = None if yaw_deg is None else yaw_deg + self.cfg.jaw_yaw_offset_deg
-        q, ok, info = self.kin.ik(xyz, yaw, [seed[j] for j in JOINTS], max_tilt_deg=tilt)
+        s = [seed[j] for j in JOINTS]
+        if yaw_deg is None:
+            # Any jaw direction will do: keep the wrist roll where it is rather than
+            # letting the solver turn it. Solve once freely, put the seed's roll back,
+            # and hold the jaw direction that gives.
+            q, ok, info = self.kin.ik(xyz, None, s, max_tilt_deg=tilt)
+            if ok:
+                q = np.array(q, float)
+                q[4] = s[4]
+                x_axis = self.kin.fk(q)[:3, 0]
+                keep = math.degrees(math.atan2(x_axis[1], x_axis[0]))
+                q2, ok2, info2 = self.kin.ik(xyz, keep, q, max_tilt_deg=tilt)
+                if ok2:
+                    q, ok, info = q2, ok2, info2
+        else:
+            q, ok, info = self.kin.ik(xyz, yaw_deg + self.cfg.jaw_yaw_offset_deg, s, max_tilt_deg=tilt)
         if not ok:
             raise UnreachableError(
                 f"cannot reach {np.round(xyz, 3).tolist()} (err {info['err_mm']:.1f} mm, "
