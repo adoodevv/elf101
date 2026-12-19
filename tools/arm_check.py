@@ -13,6 +13,12 @@ commands. Torque starts OFF, so you can move the arm by hand.
   go NAME           move to a saved pose (slowly)
   grip PCT          open/close the gripper to PCT (0-100)
   reach X Y Z [YAW] move the tool point to (X, Y, Z) metres pointing down; asks first
+  pick X Y Z [YAW] [hN]
+                    the packer's real pick at (X, Y, Z), with the sag correction; with
+                    hN (h0, h1, h2) it then drops the item in that hamper and goes to rest.
+                    Z is the tool point height at the grasp: find it by touching the
+                    table with the fingertips and reading z with p, then add ~half the
+                    item's height. Asks first.
   q                 quit (asks whether to release torque)
 
 There is no hand guard here: keep clear of the arm when it moves.
@@ -55,7 +61,7 @@ def main():
     kin = C.kinematics(cfg)
     arm = ElfArm(backend, C.arm_config(cfg), kin)
     torque = False
-    print("Torque is off. Commands: p, free, hold, save NAME, go NAME, grip PCT, reach X Y Z [YAW], q")
+    print("Torque is off. Commands: p, free, hold, save NAME, go NAME, grip PCT, reach X Y Z [YAW], pick X Y Z [YAW] [hN], q")
     show(arm, kin)
 
     def need_torque():
@@ -107,10 +113,29 @@ def main():
                         corr = arm.settle(q)
                         print("  after correction (" + "  ".join(f"{j} {corr[j]:+.1f}" for j in JOINTS) + "):")
                         show(arm, kin)
+                elif cmd == "pick" and len(args) >= 3:
+                    hamper = next((int(v[1:]) for v in args[3:] if v.lower().startswith("h")), None)
+                    nums = [float(v) for v in args if not v.lower().startswith("h")]
+                    x, y, z = nums[:3]
+                    yaw = nums[3] if len(nums) > 3 else None
+                    arm.cfg = C.arm_config(cfg)
+                    print(f"  pick at x={x:.3f} y={y:.3f} z={z:.3f}"
+                          + (f" yaw={yaw:.0f}" if yaw is not None else "")
+                          + (f", drop in hamper_{hamper}" if hamper is not None else ""))
+                    if input("  go? [y/N] ").lower() == "y":
+                        need_torque()
+                        held = arm.pick(x, y, z, yaw)
+                        g = arm.read()["gripper"]
+                        print(f"  {'holding it' if held else 'nothing in the jaws'} (gripper {g:.1f}%)")
+                        if held and hamper is not None:
+                            print("  dropped" if arm.place(hamper) else "  lost it on the way")
+                            arm.rest()
+                        show(arm, kin)
                 elif cmd == "q":
                     break
                 else:
-                    print("  commands: p, free, hold, save NAME, go NAME, grip PCT, reach X Y Z [YAW], q")
+                    print("  commands: p, free, hold, save NAME, go NAME, grip PCT, reach X Y Z [YAW], "
+                          "pick X Y Z [YAW] [hN], q")
             except (UnreachableError, KeyError, ValueError) as e:
                 print(f"  {e}")
     except (KeyboardInterrupt, EOFError):
