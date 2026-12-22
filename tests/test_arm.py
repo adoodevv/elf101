@@ -191,3 +191,55 @@ def test_calibration_jog_lands_on_the_mark():
     q = arm.read()
     assert -K.fk([q[j] for j in JOINTS])[2, 2] > np.cos(np.radians(3))
     ct.lift_and_rest(arm)
+
+
+def test_arm_calibrates_the_camera_itself():
+    """A floor that stops the arm, sagging servos, an item that goes where it is put."""
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+    import auto_calibrate as ac
+    floor = lambda x, y: -0.010 - 0.05 * (x - 0.25)
+    H = np.array([[0, -0.0006, 0.40], [-0.00045, 0, 0.22], [0.00001, 0, 1]])
+    Hinv = np.linalg.inv(H)
+
+    class World(SimBackend):
+        item, held = None, False
+        def tcp(self): return K.fk([self.q[j] for j in JOINTS])[:3, 3]
+        def write(self, goal):
+            before = dict(self.q)
+            self.object_width_pct = 16.0 if self.held else None
+            super().write(goal)
+            p = self.tcp()
+            if p[2] < floor(*p[:2]):
+                self.q.update({j: before[j] for j in JOINTS})     # the table stops it
+                p = self.tcp()
+            g = goal["gripper"]
+            if self.held and g > 18:
+                self.held, self.item = False, p[:2].copy()        # let go
+            elif self.item is not None and g <= 16 and before["gripper"] > 16:
+                if np.linalg.norm(p[:2] - self.item) < 0.012 and p[2] - floor(*p[:2]) < 0.009:
+                    self.held, self.item, self.q["gripper"] = True, None, 16.0
+
+    _, ref, _, _ = make_rig()
+    sim = World(ref.cfg.poses["rest"])
+    sim.sag = {"shoulder_lift": -1.5, "elbow_flex": -4.5, "wrist_flex": 0.5}
+    arm = ElfArm(sim, ref.cfg, K, sleep=lambda s: None)
+
+    def ask(prompt):
+        if "MIDDLE" in prompt:
+            sim.item = sim.tcp()[:2].copy()
+        return ""
+
+    def look():
+        if sim.item is None:
+            return None
+        u = Hinv @ [*sim.item, 1.0]
+        return u[:2] / u[2]
+    lines = []
+    model, raw = ac.run(arm, look, 0.004, [0.21, 0.255, 0.30], [0.045, 0.0, -0.045], ask, lines.append)
+    assert len(raw["points"]) == 9, "\n".join(lines)
+    assert model.rms_mm < 1.0
+    for x, y in [(0.21, 0.04), (0.29, -0.04)]:
+        assert abs(model.z_at(x, y) - floor(x, y)) < 0.003, lines
+        u = Hinv @ [x, y, 1.0]
+        assert np.linalg.norm(np.array(model.to_table(*(u[:2] / u[2]))) - [x, y]) < 0.002
+    assert sum("couldn't" in s or "slipped" in s for s in lines) == 0
