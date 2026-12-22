@@ -3,7 +3,7 @@ import numpy as np
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from elf_core.arm import ArmConfig, ElfArm, EStopError
 from elf_core.guard import MotionGate
-from elf_core.kinematics import SO101Kinematics
+from elf_core.kinematics import JOINTS, SO101Kinematics
 from elf_core.ledger import Ledger
 from elf_core.packer import Detection, Packer, PackerConfig
 from elf_core.sim import SimBackend
@@ -171,3 +171,23 @@ def test_table_height_plane_and_quad():
     n = TableModel.fit(px, noisy)
     assert n.plane is None and n.z_at(0.3, 0) == n.table_z
     assert is_convex_quad(px[:4]) and not is_convex_quad(px[:3] + [px[4]])
+
+
+def test_calibration_jog_lands_on_the_mark():
+    import importlib.util, os, sys, types
+    for name in ("rclpy", "ai_msgs", "ai_msgs.msg"):
+        sys.modules.setdefault(name, types.ModuleType(name))
+    if not hasattr(sys.modules["ai_msgs.msg"], "PerceptionTargets"):
+        sys.modules["ai_msgs.msg"].PerceptionTargets = object
+    path = os.path.join(os.path.dirname(__file__), "..", "tools", "calibrate_table.py")
+    spec = importlib.util.spec_from_file_location("calibrate_table", path)
+    ct = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ct)
+    sim, arm, table, kin = make_rig()
+    sim.sag = {"shoulder_lift": -1.5, "elbow_flex": -4.5, "wrist_flex": 0.5}
+    keys = iter("wwaD" + "e" * 18 + "\n")
+    assert ct.jog(arm, 0.20, 0.04, 0.005, key=lambda: next(keys))
+    assert np.linalg.norm(arm.tcp() - [0.202, 0.036, -0.013]) < 0.002
+    q = arm.read()
+    assert -K.fk([q[j] for j in JOINTS])[2, 2] > np.cos(np.radians(3))
+    ct.lift_and_rest(arm)
