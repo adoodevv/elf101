@@ -25,6 +25,15 @@ class MotionGate:
     def reset(self) -> None:
         self.estop = False
 
+    def why_blocked(self, now: float) -> str:
+        if self.estop:
+            return "Waiting: the stop button is latched."
+        if self._last_msg_t is None or now - self._last_msg_t > self.max_age:
+            return "Waiting: no messages from the hand detector. Is it running?"
+        if not self._clear:
+            return "Waiting: a hand is in view."
+        return "Waiting for the workspace to stay clear."
+
     def may_move(self, now: float) -> bool:
         if self.estop or self._last_msg_t is None or not self._clear:
             return False

@@ -88,7 +88,11 @@ def generate_launch_description():
         #    install directory instead of copying config/ into the current directory.
         Node(package="mono2d_body_detection", executable="mono2d_body_detection",
              name="hand_detector", output="screen", cwd=hand_dir,
+             respawn=True, respawn_delay=2.0,      # the arm holds still until it is back
+             # model_type 0 = this body/head/face/hand model. The node's own default is 1,
+             # which reads the outputs as another model's and crashes on the first image.
              parameters=[{"model_file_name": LaunchConfiguration("hand_model")},
+                         {"model_type": 0}, {"track_mode": 1},
                          {"is_shared_mem_sub": 1},
                          {"ai_msg_pub_topic_name": HAND_TOPIC}],
              arguments=["--ros-args", "--log-level", "warn"]),

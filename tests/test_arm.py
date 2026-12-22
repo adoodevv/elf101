@@ -243,3 +243,12 @@ def test_arm_calibrates_the_camera_itself():
         u = Hinv @ [x, y, 1.0]
         assert np.linalg.norm(np.array(model.to_table(*(u[:2] / u[2]))) - [x, y]) < 0.002
     assert sum("couldn't" in s or "slipped" in s for s in lines) == 0
+
+
+def test_gate_says_why_it_is_waiting():
+    g = MotionGate(max_age=0.2, resume_delay=1.0)
+    assert "hand detector" in g.why_blocked(0.0)
+    g.update(False, 1.0)
+    assert "a hand" in g.why_blocked(1.1) and "hand detector" in g.why_blocked(2.0)
+    g.update(True, 2.0)
+    assert not g.may_move(2.1) and "stay clear" in g.why_blocked(2.1)

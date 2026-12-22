@@ -220,10 +220,14 @@ class ElfNode(Node):
                     at_rest = self.at_rest = True
                 # the arm is out of the camera's view now; wait for a clear, settled frame
                 t0 = time.monotonic() + self.cfg["detector"]["settle_s"]
+                warn_at = time.monotonic() + 3.0
                 while not self.gate.may_move(time.monotonic()) or time.monotonic() < t0:
                     if self.gate.estop or not rclpy.ok():
                         break
                     time.sleep(0.05)
+                    if time.monotonic() > warn_at:
+                        warn_at = time.monotonic() + 5.0
+                        self.status(self.gate.why_blocked(time.monotonic()))
                     if not self.gate.may_move(time.monotonic()):
                         t0 = time.monotonic() + self.cfg["detector"]["settle_s"]
                 dets = self.fresh_detections(after=t0)
