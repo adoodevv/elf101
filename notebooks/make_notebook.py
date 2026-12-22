@@ -31,7 +31,10 @@ TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 te
 MODEL     = "yolo11n.pt"
 EPOCHS, IMGSZ, BATCH = 150, 640, 16
 MIN_CONF  = 0.6        # the same threshold elf_node uses (config/elf.json items.min_conf)
-SEED      = 101"""),
+SEED      = 101
+# The tray in the image (x0, y0, x1, y1 as fractions). The packer only picks from the tray, so
+# the test also scores it separately from cubes already lying in the (often dark) hampers.
+TRAY_BOX  = (0.335, 0.095, 0.70, 0.735)"""),
 code("""from google.colab import drive
 drive.mount("/content/drive")
 !nvidia-smi --query-gpu=name,memory.total --format=csv
@@ -123,7 +126,7 @@ def iou(a, b):
     inter = max(0, x2 - x1) * max(0, y2 - y1)
     return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter + 1e-9)
 
-found = total = wrong_class = extra = 0
+found = total = wrong_class = extra = tray_found = tray_total = 0
 per_class = {c: [0, 0] for c in CLASSES}
 for img in sorted((DS / "images" / "test").iterdir()):
     r = best.predict(str(img), imgsz=IMGSZ, conf=MIN_CONF, verbose=False)[0]
@@ -138,6 +141,9 @@ for img in sorted((DS / "images" / "test").iterdir()):
     used = set()
     for c, g in gts:
         total += 1; per_class[CLASSES[c]][1] += 1
+        gx, gy = (g[0] + g[2]) / 2 / w, (g[1] + g[3]) / 2 / h
+        in_tray = TRAY_BOX[0] < gx < TRAY_BOX[2] and TRAY_BOX[1] < gy < TRAY_BOX[3]
+        tray_total += in_tray
         best_j, best_iou = None, 0.5
         for j, (dc, db) in enumerate(dets):
             if j not in used and iou(g, db) >= best_iou:
@@ -146,12 +152,14 @@ for img in sorted((DS / "images" / "test").iterdir()):
             continue
         used.add(best_j)
         if dets[best_j][0] == c:
-            found += 1; per_class[CLASSES[c]][0] += 1
+            found += 1; per_class[CLASSES[c]][0] += 1; tray_found += in_tray
         else:
             wrong_class += 1
     extra += len(dets) - len(used)
 
 rate = found / max(total, 1)
+tray_rate = tray_found / max(tray_total, 1)
+print(f"in the tray:     {tray_found}/{tray_total} = {tray_rate:.1%}  (this is what the arm picks from)")
 print(f"found and named: {found}/{total} = {rate:.1%}  (target >= 90%)  -> {'PASS' if rate >= 0.9 else 'BELOW TARGET'}")
 print(f"wrong class: {wrong_class}   boxes on nothing: {extra}")
 for c, (f, t) in per_class.items():
@@ -197,7 +205,7 @@ for f in [BIN, WORK / "elf_items.onnx", Path(BEST)]:
     shutil.copy(f, OUT_DIR)
 shutil.copytree("/content/runs/elf_items_test", f"{OUT_DIR}/test_report", dirs_exist_ok=True)
 open(f"{OUT_DIR}/test_result.txt", "w").write(
-    f"found and named {found}/{total} = {rate:.1%}, wrong class {wrong_class}, extra {extra}, "
+    f"found and named {found}/{total} = {rate:.1%}, in the tray {tray_found}/{tray_total} = {tray_rate:.1%}, wrong class {wrong_class}, extra {extra}, "
     f"mAP50 {m.box.map50:.3f}\\n")
 print("saved to", OUT_DIR)"""),
 md("""## 6. On the board
