@@ -65,7 +65,7 @@
     ],
     "min_conf": 0.6,
     "grasp_height_m": {
-      "sweet": 0.004,
+      "sweet": 0.001,
       "cat": 0.012,
       "tree": 0.007
     }
@@ -84,6 +84,7 @@
     "resume_s": 1.0
   },
   "estop": {
+    "enabled": false,
     "pin": 37,
     "pressed_level": 0
   },

@@ -86,11 +86,16 @@ class ElfNode(Node):
 
         # ---- stop button
         self.button = None
+        e = cfg["estop"]
         try:
+            if not e.get("enabled", True):
+                raise LookupError
             from elf_hw.estop import EStopButton
-            e = cfg["estop"]
             self.button = EStopButton(e["pin"], e["pressed_level"], on_press=self._on_button)
             self.button.start()
+        except LookupError:
+            self.get_logger().warn("NO STOP BUTTON (estop.enabled is false in config/elf.json). To stop: "
+                                   "put a hand in view, call /elf/pause, or switch off the arm's power.")
         except ImportError:
             self.get_logger().warn("Hobot.GPIO not available: no stop button (fine on a laptop)")
 

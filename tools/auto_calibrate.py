@@ -115,12 +115,13 @@ def run(arm, look, height_of_grasp, xs, ys, tray_z=-0.013, slope=-0.07, ask=inpu
             log(f"  spot {i}/{len(spots)}: the camera didn't see exactly one item, skipped")
         else:
             pixels.append([float(uv[0]), float(uv[1])])
-            points.append([float(at[0]), float(at[1])])
+            # keep the spot that was ASKED for: a pick asked to go there lands in the same place
+            points.append([float(x), float(y)])
             log(f"  spot {i}/{len(spots)}: arm ({at[0]:.3f}, {at[1]:+.3f})  pixel ({uv[0]:.1f}, {uv[1]:.1f})")
         if i == len(spots):
             break
         for dz in RETRY_DZ:
-            if arm.pick(at[0], at[1], z + dz, None):
+            if arm.pick(x, y, z + dz, None):
                 break
         else:
             arm.rest()
@@ -132,13 +133,20 @@ def run(arm, look, height_of_grasp, xs, ys, tray_z=-0.013, slope=-0.07, ask=inpu
         log(f"Only {len(pixels)} good spots, need 5. Nothing saved.")
         return None
 
+    raw = {"pixels": pixels, "points": points}
+    out = fit(pixels, points, xs, ys, z_mid, plane, log=log)
+    return (out, raw) if out else None
+
+
+def fit(pixels, points, xs, ys, z_mid, plane, drop=(), log=print):
+    """Fit and check the map. `points` are the spots the arm was asked for."""
     def errors(h):
         return np.array([np.linalg.norm(apply_homography(h, u) - np.array(p)) * 1000
                          for u, p in zip(pixels, points)])
-    keep = np.ones(len(pixels), bool)
-    h = fit_homography(pixels, points)
+    keep = np.array([i not in drop for i in range(1, len(pixels) + 1)])
+    h = fit_homography(np.array(pixels)[keep], np.array(points)[keep])
     e = errors(h)
-    if len(pixels) >= 7 and e.max() > 5.0:       # the item rolled or slid at one spot
+    if not drop and len(pixels) >= 7 and e.max() > 5.0:       # the item rolled or slid at one spot
         keep[e.argmax()] = False
         h = fit_homography(np.array(pixels)[keep], np.array(points)[keep])
         e = errors(h)
@@ -152,15 +160,10 @@ def run(arm, look, height_of_grasp, xs, ys, tray_z=-0.013, slope=-0.07, ask=inpu
     if not out.rms_mm < 4.0:
         log("That is too inaccurate to pick with, so nothing was saved. Did the camera or tray move? Run it again.")
         return None
-    return out, {"pixels": pixels, "points": points}
+    return out
 
 
 def main():
-    import rclpy
-    from ai_msgs.msg import PerceptionTargets
-    from elf_core.perception import detections
-    from elf_hw.so101 import LeRobotBackend
-
     cfg = C.load()
     ap = argparse.ArgumentParser()
     ap.add_argument("--x", type=float, nargs=3, default=[0.210, 0.255, 0.300], help="forward positions (m)")
@@ -171,7 +174,24 @@ def main():
                     help="how that height changes per metre forward (servo and arm flex)")
     ap.add_argument("--item", default=cfg["items"]["classes"][0])
     ap.add_argument("--topic", default=cfg["detector"]["topic"])
+    ap.add_argument("--refit", action="store_true", help="redo the maths on the last run; the arm doesn't move")
+    ap.add_argument("--drop", type=int, nargs="*", default=[], help="with --refit: points to leave out (1, 2, ...)")
     a = ap.parse_args()
+    path, log = C.repo_path(cfg["files"]["table"]), C.repo_path("logs/table_points.json")
+    if a.refit:
+        with open(log) as fh:
+            raw = json.load(fh)
+        spots = np.array(grid(a.x, a.y))
+        asked = [spots[np.argmin(np.linalg.norm(spots - p, axis=1))].tolist() for p in raw["points"]]
+        model = fit(raw["pixels"], asked, a.x, a.y, a.tray_z, [a.slope, 0.0, a.tray_z - a.slope * TRAY_Z_AT_X], a.drop)
+        if model:
+            model.save(path)
+            print(f"saved {path}")
+        return
+    import rclpy
+    from ai_msgs.msg import PerceptionTargets
+    from elf_core.perception import detections
+    from elf_hw.so101 import LeRobotBackend
 
     rclpy.init()
     node = rclpy.create_node("elf_auto_calibrate")
@@ -222,9 +242,7 @@ def main():
         backend.disconnect(release_torque=done)
     if result:
         model, raw = result
-        path = C.repo_path(cfg["files"]["table"])
         model.save(path)
-        log = C.repo_path("logs/table_points.json")
         os.makedirs(os.path.dirname(log), exist_ok=True)
         with open(log, "w") as fh:
             json.dump(raw, fh)
