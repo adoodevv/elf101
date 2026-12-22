@@ -38,6 +38,7 @@ class PackerConfig:
     square_ratio: float = 1.2      # boxes closer to square than this: let the IK choose the yaw
     fail_radius_m: float = 0.02    # failed picks within this distance count as the same item
     max_fails_per_spot: int = 2
+    retry_lower_m: float = 0.003
 
 
 @dataclass
@@ -110,6 +111,9 @@ class Packer:
         rec = {"t": self.clock(), "label": pick.item.label, "hamper": pick.hamper,
                "xyz": [round(v, 4) for v in pick.item.xyz], "yaw": chosen.yaw_deg}
         x, y, z = pick.item.xyz
+        # a missed pick is usually a little high: go lower on the next try at the same spot
+        z -= self.cfg.retry_lower_m * sum(1 for fx, fy in self.fails
+                                          if math.hypot(fx - x, fy - y) < self.cfg.fail_radius_m)
         try:
             ok = self.arm.pick(x, y, z, chosen.yaw_deg)
             result = "missed"
