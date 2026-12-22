@@ -252,3 +252,18 @@ def test_gate_says_why_it_is_waiting():
     assert "a hand" in g.why_blocked(1.1) and "hand detector" in g.why_blocked(2.0)
     g.update(True, 2.0)
     assert not g.may_move(2.1) and "stay clear" in g.why_blocked(2.1)
+
+
+def test_refit_removes_creep():
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
+    import auto_calibrate as ac
+    spots = np.array(ac.grid([0.21, 0.255, 0.30], [0.045, 0.0, -0.045]))
+    s, t = 0.00055, 0.06
+    m = np.array([[s * np.sin(t), -s * np.cos(t)], [-s * np.cos(t), -s * np.sin(t)]])
+    to_px = lambda xy: np.linalg.solve(m, np.array(xy) - [0.25, 0.0]) + [480, 270]
+    creep = [-0.004 * k for k in range(7)] + [-0.008, -0.012]      # nudged before spot 8
+    px = [to_px(p + [c, 0]) for p, c in zip(spots, creep)]
+    model = ac.fit_with_slip(px, spots, [0.21, 0.255, 0.30], [0.045, 0.0, -0.045], -0.013, None, 8, lambda *_: None)
+    assert model.rms_mm < 0.01
+    for p in spots:
+        assert np.allclose(model.to_table(*to_px(p)), p, atol=1e-6)

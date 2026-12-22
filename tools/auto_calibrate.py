@@ -163,6 +163,42 @@ def fit(pixels, points, xs, ys, z_mid, plane, drop=(), log=print):
     return out
 
 
+def fit_with_slip(pixels, points, xs, ys, z_mid, plane, nudged_at=0, log=print):
+    """For a run in which the item crept back in the jaws a little at every re-grip.
+    Fits one overhead-camera map (turn, scale, shift) together with the creep per spot, all
+    linear. `nudged_at`: the first spot after someone pushed the item (0 = nobody did)."""
+    px, a = np.asarray(pixels, float), np.asarray(points, float)
+    n = len(px)
+    c = px.mean(0)
+    u, v = (px - c).T
+    k = np.arange(n, dtype=float)
+    after = np.zeros(n)
+    if nudged_at:
+        after[nudged_at - 1:] = 1.0
+        k[nudged_at - 1:] -= nudged_at - 1
+    one, zero = np.ones(n), np.zeros(n)
+    # x = p u - q v + tx = asked_x - creep k + moved after;   y = -q u - p v + ty = asked_y
+    m = np.r_[np.c_[u, -v, one, zero, k, -after], np.c_[-v, -u, zero, one, zero, zero]]
+    if not nudged_at:
+        m = m[:, :5]
+    rhs = np.r_[a[:, 0], a[:, 1]]
+    sol = np.linalg.lstsq(m, rhs, rcond=None)[0]
+    p, q, tx, ty, creep = sol[:5]
+    e = (m @ sol - rhs).reshape(2, n)
+    h = np.array([[p, -q, tx - p * c[0] + q * c[1]], [-q, -p, ty + q * c[0] + p * c[1]], [0, 0, 1]])
+    for i in range(n):
+        log(f"  point {i + 1}: error {np.hypot(*e[:, i]) * 1000:.1f} mm")
+    rms = float(np.sqrt(np.mean(np.sum(e ** 2, axis=0))) * 1000)
+    log(f"the item crept back {creep * 1000:.1f} mm per spot; {np.hypot(p, q) * 1000:.3f} mm per pixel")
+    log(f"RMS error {rms:.1f} mm")
+    if not rms < 4.0:
+        log("That is too inaccurate to pick with, so nothing was saved.")
+        return None
+    g = 0.012
+    tray = [[xs[0] - g, ys[0] + g], [xs[-1] + g, ys[0] + g], [xs[-1] + g, ys[-1] - g], [xs[0] - g, ys[-1] - g]]
+    return TableModel(h.tolist(), z_mid, tray, rms, plane)
+
+
 def main():
     cfg = C.load()
     ap = argparse.ArgumentParser()
@@ -176,6 +212,10 @@ def main():
     ap.add_argument("--topic", default=cfg["detector"]["topic"])
     ap.add_argument("--refit", action="store_true", help="redo the maths on the last run; the arm doesn't move")
     ap.add_argument("--drop", type=int, nargs="*", default=[], help="with --refit: points to leave out (1, 2, ...)")
+    ap.add_argument("--slip", action="store_true", help="with --refit: also work out how the item crept in the jaws")
+    ap.add_argument("--nudged-at", type=int, default=0, help="with --slip: first spot after you pushed the item by hand")
+    ap.add_argument("--forward-mm", type=float, default=0.0,
+                    help="with --refit: grab this much further forward (negative = closer to the arm)")
     a = ap.parse_args()
     path, log = C.repo_path(cfg["files"]["table"]), C.repo_path("logs/table_points.json")
     if a.refit:
@@ -183,8 +223,15 @@ def main():
             raw = json.load(fh)
         spots = np.array(grid(a.x, a.y))
         asked = [spots[np.argmin(np.linalg.norm(spots - p, axis=1))].tolist() for p in raw["points"]]
-        model = fit(raw["pixels"], asked, a.x, a.y, a.tray_z, [a.slope, 0.0, a.tray_z - a.slope * TRAY_Z_AT_X], a.drop)
+        plane = [a.slope, 0.0, a.tray_z - a.slope * TRAY_Z_AT_X]
+        if a.slip:
+            model = fit_with_slip(raw["pixels"], asked, a.x, a.y, a.tray_z, plane, a.nudged_at)
+        else:
+            model = fit(raw["pixels"], asked, a.x, a.y, a.tray_z, plane, a.drop)
         if model:
+            h = np.array(model.homography)
+            h[0] += a.forward_mm / 1000 * h[2]
+            model.homography = h.tolist()
             model.save(path)
             print(f"saved {path}")
         return

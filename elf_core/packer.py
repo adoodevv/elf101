@@ -35,7 +35,7 @@ class PackerConfig:
     min_conf: float = 0.6
     grasp_height_m: dict = field(default_factory=dict)   # label -> TCP height above the table
     default_grasp_height_m: float = 0.008
-    square_ratio: float = 1.2      # boxes closer to square than this: let the IK choose the yaw
+    square_ratio: float = 1.45     # boxes closer to square than this: let the IK choose the yaw
     fail_radius_m: float = 0.02    # failed picks within this distance count as the same item
     max_fails_per_spot: int = 2
     retry_lower_m: float = 0.003
