@@ -53,6 +53,12 @@ class ArmConfig:
     jaw_yaw_offset_deg: float = 0.0     # set to 90 if the jaws close along TCP y, not x
     # The servos stop a few degrees short of their goal under the arm's weight. After a
     # precise move, read the joints and nudge the goal until they match (see settle()).
+    # Travel between the tray and the hampers high up, so the arm clears the box walls:
+    # rise to carry_z over the pick point, swing to the hamper, and come back via a point
+    # high over the tray before folding to rest. Heights are tool-point z in metres.
+    carry_z: float = 0.15
+    carry_xy: tuple = (0.20, 0.0)
+    min_z: float = -0.04                # refuse targets below this (the table is about -0.026)
     settle_iters: int = 6
     settle_gain: float = 0.6            # <1: the servos overshoot small nudges (stiction)
     settle_wait_s: float = 0.15
@@ -177,6 +183,10 @@ class ElfArm:
     # ------------------------------------------------------------ cartesian
     def solve(self, xyz, yaw_deg: float | None, max_tilt_deg: float | None = None,
               seed: dict | None = None) -> dict:
+        if xyz[2] < self.cfg.min_z:
+            raise UnreachableError(
+                f"z={xyz[2]:.3f} m is below the table (lowest allowed {self.cfg.min_z:.3f}); "
+                "check the number, e.g. -0.009 not -0.090")
         seed = seed or self._goal or self.read()
         tilt = self.cfg.max_tilt_deg if max_tilt_deg is None else max_tilt_deg
         s = [seed[j] for j in JOINTS]
@@ -248,11 +258,37 @@ class ElfArm:
     def place(self, hamper: int) -> bool:
         """Carry the held item to the taught drop pose of `hamper` and release it.
         Returns False (and keeps the jaws closed) if the item was lost on the way."""
-        self.move_pose(f"hamper_{hamper}")
+        name = f"hamper_{hamper}"
+        if name not in self.cfg.poses:
+            raise KeyError(f"pose '{name}' is not taught yet: run tools/arm_check.py")
+        here = self.tcp()
+        up = self._carry_q([here[0], here[1], max(here[2], self.cfg.carry_z)])
+        if up is not None:
+            self.move_joints(up)
+            # swing round at that height towards the hamper before reaching out to it
+            self.move_joints({**up, "shoulder_pan": self.cfg.poses[name]["shoulder_pan"]})
+        self.move_joints({**self.cfg.poses[name], "gripper": self.read()["gripper"]
+                          if self.holding() else self.cfg.poses[name]["gripper"]})
         if not self.holding():
             return False
         self.gripper(self.cfg.gripper_open_pct, self.cfg.release_settle_s)
         return True
 
     def rest(self) -> None:
+        """Fold to rest. From anywhere high or away from the tray, go via a point high
+        over the tray first so the arm doesn't drag across the hamper walls."""
+        here = self.tcp()
+        cx, cy = self.cfg.carry_xy
+        far = math.hypot(here[0] - cx, here[1] - cy) > 0.06
+        if far or here[2] > self.cfg.carry_z - 0.03:
+            over = self._carry_q([cx, cy, self.cfg.carry_z])
+            if over is not None:
+                self.move_joints({**over, "gripper": self.read()["gripper"]})
         self.move_pose("rest")
+
+    def _carry_q(self, xyz) -> dict | None:
+        """Joints for a high travel point; the gripper may lean, it only has to clear things."""
+        try:
+            return self.solve(xyz, None, max_tilt_deg=45.0)
+        except UnreachableError:
+            return None
