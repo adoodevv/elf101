@@ -93,6 +93,7 @@ class ElfArm:
         self.paused = False
         self.abort = threading.Event()    # set from another thread to cancel the current move
         self._goal: dict | None = None
+        self._carry_cache: dict = {}
 
     # ------------------------------------------------------------ basics
     def read(self) -> dict:
@@ -287,8 +288,17 @@ class ElfArm:
         self.move_pose("rest")
 
     def _carry_q(self, xyz) -> dict | None:
-        """Joints for a high travel point; the gripper may lean, it only has to clear things."""
-        try:
-            return self.solve(xyz, None, max_tilt_deg=45.0)
-        except UnreachableError:
-            return None
+        """Joints for a high travel point; the gripper may lean, it only has to clear things.
+        One quick solve, keeping the wrist roll; the point over the tray is cached."""
+        key = tuple(round(v, 3) for v in xyz)
+        if key in self._carry_cache:
+            return self._carry_cache[key]
+        seed = self._goal or self.read()
+        q, ok, _ = self.kin.ik(xyz, None, [seed[j] for j in JOINTS], max_tilt_deg=45.0, lean_first=True)
+        out = None
+        if ok:
+            out = dict(zip(JOINTS, (float(v) for v in q)))
+            out["wrist_roll"] = float(seed["wrist_roll"])
+        if key == tuple(round(v, 3) for v in (*self.cfg.carry_xy, self.cfg.carry_z)):
+            self._carry_cache[key] = out
+        return out

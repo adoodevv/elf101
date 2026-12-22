@@ -92,7 +92,7 @@ class SO101Kinematics:
 
     # ------------------------------------------------------------------ IK
     def ik(self, xyz, yaw_deg: float | None, seed_deg, max_tilt_deg: float = 0.0,
-           iters: int = 100, tol_mm: float = 1.0, tol_deg: float = 2.0):
+           iters: int = 100, tol_mm: float = 1.0, tol_deg: float = 2.0, lean_first: bool = False):
         """Damped least squares IK for a top-down grasp.
 
         xyz: TCP target in metres. yaw_deg: jaw closing direction, or None to leave the
@@ -108,6 +108,8 @@ class SO101Kinematics:
             seeds.append(np.array([pan, lift, elbow, wrist, 0.0]))
         xyz = np.asarray(xyz, float)
         tries = [(1.0, 0.0)] if max_tilt_deg <= tol_deg else [(1.0, 0.0), (0.05, max_tilt_deg)]
+        if lean_first:                      # any tilt will do: skip the straight-down attempt
+            tries = tries[-1:]
         best = None
         for w_dir, allow in tries:
             for s in seeds:
