@@ -56,31 +56,58 @@ def point_in_polygon(xy, poly) -> bool:
     return inside
 
 
+def is_convex_quad(p) -> bool:
+    """True if 4 points, in this order, go round a proper four-sided shape."""
+    p = np.asarray(p, float)
+    turns = []
+    for i in range(4):
+        a, b = p[(i + 1) % 4] - p[i], p[(i + 2) % 4] - p[(i + 1) % 4]
+        turns.append(a[0] * b[1] - a[1] * b[0])
+    return all(t > 0 for t in turns) or all(t < 0 for t in turns)
+
+
 @dataclass
 class TableModel:
     homography: list                       # 3x3, pixels -> metres in the arm frame
     table_z: float                         # TCP height when touching the table, metres
     tray: list = field(default_factory=list)   # polygon [(x, y), ...] in metres; empty = no check
     rms_mm: float | None = None
+    plane: list | None = None              # [a, b, c]: touch height = a*x + b*y + c; None = table_z
 
     @classmethod
     def load(cls, path: str) -> "TableModel":
         with open(path) as f:
             d = json.load(f)
-        return cls(d["homography"], d["table_z"], d.get("tray", []), d.get("rms_mm"))
+        return cls(d["homography"], d["table_z"], d.get("tray", []), d.get("rms_mm"),
+                   d.get("plane"))
 
     def save(self, path: str) -> None:
         with open(path, "w") as f:
             json.dump({"homography": np.asarray(self.homography).tolist(), "table_z": self.table_z,
-                       "tray": self.tray, "rms_mm": self.rms_mm}, f, indent=2)
+                       "tray": self.tray, "rms_mm": self.rms_mm, "plane": self.plane}, f, indent=2)
 
     @classmethod
     def fit(cls, pixels, points_xyz, tray=None) -> "TableModel":
         pts = np.asarray(points_xyz, float)
         h = fit_homography(pixels, pts[:, :2])
         err = [np.linalg.norm(apply_homography(h, uv) - p[:2]) for uv, p in zip(pixels, pts)]
+        # Small joint offsets make a flat table read slightly sloped in the arm's frame, so
+        # use a sloped height when the points agree on one; otherwise the middle height.
+        plane = None
+        if len(pts) >= 6:
+            a = np.c_[pts[:, :2], np.ones(len(pts))]
+            c = np.linalg.lstsq(a, pts[:, 2], rcond=None)[0]
+            if np.sqrt(np.mean((a @ c - pts[:, 2]) ** 2)) < 0.002 and np.hypot(c[0], c[1]) < 0.12:
+                plane = c.tolist()
         return cls(h.tolist(), float(np.median(pts[:, 2])), tray or [],
-                   float(np.sqrt(np.mean(np.square(err))) * 1000))
+                   float(np.sqrt(np.mean(np.square(err))) * 1000), plane)
+
+    def z_at(self, x: float, y: float) -> float:
+        """Tool point height when the fingertips touch the table at (x, y)."""
+        if not self.plane:
+            return self.table_z
+        a, b, c = self.plane
+        return float(a * x + b * y + c)
 
     def to_table(self, u: float, v: float) -> tuple[float, float]:
         x, y = apply_homography(self.homography, (u, v))

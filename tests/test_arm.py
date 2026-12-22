@@ -158,3 +158,16 @@ def test_perception_messages():
                                                   NS(type="hand", rect=rect(0, 0, 1, 1), confidence=0.0)])])
     assert hand_present(people)
     assert not hand_present(NS(targets=[]))
+
+
+def test_table_height_plane_and_quad():
+    from elf_core.table import is_convex_quad
+    px = [(390, 330), (370, 135), (610, 130), (595, 340), (495, 185), (495, 320)]
+    h = [[0, -0.0006, 0.40], [-0.00045, 0, 0.22], [0, 0, 1]]
+    xy = [apply_homography(h, u) for u in px]
+    m = TableModel.fit(px, [(x, y, -0.013 - 0.03 * (x - 0.25)) for x, y in xy])
+    assert m.plane and abs(m.z_at(0.30, 0.0) + 0.0145) < 1e-4
+    noisy = [(x, y, -0.013 + (0.008 if i % 2 else -0.008)) for i, (x, y) in enumerate(xy)]
+    n = TableModel.fit(px, noisy)
+    assert n.plane is None and n.z_at(0.3, 0) == n.table_z
+    assert is_convex_quad(px[:4]) and not is_convex_quad(px[:3] + [px[4]])

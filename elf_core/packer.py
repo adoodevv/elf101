@@ -69,7 +69,7 @@ class Packer:
             x, y = self.table.to_table(cu, cv)
             if not self.table.in_tray((x, y)):
                 continue
-            z = self.table.table_z + self.cfg.grasp_height_m.get(d.label, self.cfg.default_grasp_height_m)
+            z = self.table.z_at(x, y) + self.cfg.grasp_height_m.get(d.label, self.cfg.default_grasp_height_m)
             out.append(Located(d, TrayItem(d.label, d.confidence, (x, y, z)), self._yaw(d, x, y)))
         return out
 
