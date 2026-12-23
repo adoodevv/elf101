@@ -28,7 +28,8 @@ from elf_core import config as C  # noqa: E402
 from elf_core.arm import JOINTS, ElfArm, UnreachableError  # noqa: E402
 from elf_core.table import TableModel  # noqa: E402
 
-HANDOVER_PCT, RELEASE_PCT = 50.0, 50.0     # release wide enough that no finger touches the cube
+HANDOVER_PCT = 50.0
+RELEASE_PCT = 95.0       # all the way: the arm shifts sideways a little as it leaves the tray
 RETRY_DZ = (0.0, -0.003, -0.006)
 
 
@@ -100,10 +101,14 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
         return down[-1], arm.settle(down[-1], corr), z_to
 
     def up(q, corr, z_from):
-        """Straight up in small steps, keeping the correction for the arm's sag: without both,
-        the fingertips swing sideways as they leave and drag the cube along."""
-        path = arm.plan_line([x, y, z_from], [x, y, z + 0.07], None, seed=q)
-        arm.follow(arm.offset(path, corr), arm.cfg.slow_speed_deg_s)
+        """Straight up, stopping at each height until the joints are where they should be. Without
+        that the fingertips swing sideways as they leave the tray and drag the cube along."""
+        at = z_from
+        for h in (0.01, 0.03, 0.06, 0.10):
+            path = arm.plan_line([x, y, at], [x, y, z + h], None, seed=q)
+            arm.follow(arm.offset(path, corr), arm.cfg.slow_speed_deg_s)
+            q, at = path[-1], z + h
+            corr = arm.settle(q, corr)
 
     def hand_over(roll):
         q, corr = above(roll, 0.05, HANDOVER_PCT)
@@ -147,7 +152,7 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
         if i == len(rolls):
             break
         for dz in RETRY_DZ:
-            q, corr = above(roll, 0.05, RELEASE_PCT + 10)
+            q, corr = above(roll, 0.05, RELEASE_PCT)
             g = lower(q, corr, z + dz)
             arm.gripper(arm.cfg.gripper_close_pct, arm.cfg.gripper_settle_s)
             held = arm.holding()
