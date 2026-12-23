@@ -1,5 +1,6 @@
 import math, os, sys
 import numpy as np
+import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from elf_core.arm import ArmConfig, ElfArm, EStopError
 from elf_core.guard import MotionGate
@@ -282,3 +283,49 @@ def test_gate_needs_both_detectors():
     g.update(False, t + 0.03, "item")                # only our own model sees the hand
     g.update(True, t + 0.03, "hand")
     assert not g.may_move(t + 0.04) and "a hand" in g.why_blocked(t + 0.04)
+
+
+# ---------------------------------------------------------------- toys lying any way round
+def _toy_picture(cx, cy, deg, size=(80, 46), color=(80, 140, 240), extra=()):
+    cv2 = pytest.importorskip("cv2")
+    img = np.full((544, 960, 3), 225, np.uint8)
+    for (x, y, a) in [(cx, cy, deg), *extra]:
+        box = cv2.boxPoints(((x, y), size, a)).astype(np.int32)
+        cv2.fillPoly(img, [box], color)
+    pts = cv2.boxPoints(((cx, cy), size, deg))
+    u0, v0 = pts.min(0)
+    u1, v1 = pts.max(0)
+    return img, (u0, v0, u1 - u0, v1 - v0)
+
+
+@pytest.mark.parametrize("deg", [0, 20, 45, 70, 90, 135])
+def test_outline_reads_the_direction_of_a_toy(deg):
+    from elf_core.orient import outline
+    img, box = _toy_picture(480, 260, deg)
+    o = outline(img, box)
+    assert abs((o.axis_deg - deg + 90) % 180 - 90) < 3
+    assert np.hypot(o.u - 480, o.v - 260) < 2
+
+
+def test_outline_separates_two_touching_toys():
+    from elf_core.orient import outline
+    img, box = _toy_picture(480, 260, 0, extra=[(480, 310, 25)])
+    o = outline(img, box, max_length=92, max_width=54)
+    assert o is None or (abs(o.v - 260) < 8 and o.width < 54)
+
+
+def _floor_packer(**kw):
+    table = TableModel([[0.0005, 0, 0], [0, 0.0005, 0], [0, 0, 1]], 0.0)   # 0.5 mm per pixel
+    led = Ledger(recipe={"sweet": 3, "cat": 1}, hampers=1)
+    cfg = PackerConfig(floor_px=[(300, -200), (700, -200), (700, 200), (300, 200)],
+                       size_mm={"cat": [43, 27]}, open_pct={"cat": 88}, **kw)
+    return Packer(led, None, table, cfg, log=lambda *_: None)
+
+
+def test_jaws_stay_inside_the_tray_walls():
+    p = _floor_packer()
+    assert p._fit_jaws(0.25, 0.0, None, 70) == (None, 70)          # middle: any direction
+    yaw, _ = p._fit_jaws(0.25, 0.085, None, 70)                    # near a side wall
+    assert yaw == 0                                                # close along the wall
+    assert p._fit_jaws(0.25, 0.085, 90, 88) is None                # can't: a finger would hit it
+    assert p._fit_jaws(0.25, 0.070, 90, 88)[1] == 78               # opens less to fit

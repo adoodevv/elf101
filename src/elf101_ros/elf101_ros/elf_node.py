@@ -26,6 +26,8 @@ import time
 import rclpy
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CompressedImage
 from std_msgs.msg import Bool, String
 from std_srvs.srv import Trigger
 
@@ -104,6 +106,7 @@ class ElfNode(Node):
         # ---- ROS interfaces
         self._det_lock = threading.Lock()
         self._dets: list[tuple[float, list]] = []     # (receive time, detections), newest last
+        self._jpeg: tuple[float, bytes] | None = None  # (receive time, newest camera picture)
         self.pub_status = self.create_publisher(String, "/elf/status", 10)
         self.pub_hampers = self.create_publisher(String, "/elf/hampers", 10)
         self.pub_clear = self.create_publisher(Bool, "/elf/workspace_clear", 10)
@@ -111,6 +114,8 @@ class ElfNode(Node):
             raise RuntimeError("ai_msgs not found: source /opt/tros/humble/setup.bash")
         self.create_subscription(PerceptionTargets, cfg["detector"]["topic"], self._on_items, 10)
         self.create_subscription(PerceptionTargets, hg["topic"], self._on_hands, 10)
+        self.create_subscription(CompressedImage, cfg["detector"].get("image_topic", "/image"),
+                                 self._on_image, qos_profile_sensor_data)
         for name, fn in (("start", self._srv_start), ("pause", self._srv_pause),
                          ("reset_stop", self._srv_reset_stop), ("reset_ledger", self._srv_reset_ledger)):
             self.create_service(Trigger, f"/elf/{name}", fn)
@@ -123,6 +128,9 @@ class ElfNode(Node):
             self._dets.append((time.monotonic(), detections(msg, self.classes)))
             del self._dets[:-10]
         self._hand_report(msg, "item", self.item_hand_conf)
+
+    def _on_image(self, msg):
+        self._jpeg = (time.monotonic(), bytes(msg.data))
 
     def _on_hands(self, msg):
         self._hand_report(msg, "hand", 0.0)
@@ -211,6 +219,19 @@ class ElfNode(Node):
             time.sleep(0.03)
         return None
 
+    def camera_picture(self, after: float, timeout: float = 1.0):
+        """Newest camera picture (BGR) received after `after`: shows which way the toys lie."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline and rclpy.ok():
+            j = self._jpeg
+            if j and j[0] > after:
+                import cv2
+                import numpy as np
+                return cv2.imdecode(np.frombuffer(j[1], np.uint8), cv2.IMREAD_COLOR)
+            time.sleep(0.03)
+        self.get_logger().warn("no camera picture: guessing which way the toys lie from their boxes")
+        return None
+
     # ------------------------------------------------------------ main loop
     def run(self) -> None:
         from elf_core.arm import EStopError
@@ -240,8 +261,9 @@ class ElfNode(Node):
                 if dets is None:
                     self.status("No detections from the item detector. Is it running?")
                     continue
+                image = self.camera_picture(after=t0) if self.packer.cfg.size_mm else None
                 self.at_rest = False
-                result = self.packer.step(dets)     # ends with the arm back at rest
+                result = self.packer.step(dets, image)     # ends with the arm back at rest
                 self.at_rest = True
                 self.event("cycle", **{k: v for k, v in result.items()},
                            pick=self.packer.history[-1] if result["action"] not in ("idle", "done") else None)

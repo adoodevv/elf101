@@ -33,11 +33,12 @@ def _include(pkg, path, args=None):
 def _item_detector(context):
     """Write dnn_node_example's config with absolute paths into a temp file."""
     repo = os.path.expanduser(LaunchConfiguration("repo_dir").perform(context))
-    # the model that also knows hands, if it is on the board; otherwise the items-only one
+    # the newest model on the board: toys + hands, then hands, then sweets only
     name = LaunchConfiguration("item_config").perform(context)
     if not name:
-        both = os.path.join(repo, "models", "elf_items_hand_bayese_640x640_nv12.bin")
-        name = "elf_items_hand_workconfig.json" if os.path.isfile(both) else "elf_items_workconfig.json"
+        name = next((f"{m}_workconfig.json" for m in ("elf_items_toys", "elf_items_hand")
+                     if os.path.isfile(os.path.join(repo, "models", f"{m}_bayese_640x640_nv12.bin"))),
+                    "elf_items_workconfig.json")
     print(f"item detector config: {name}")
     with open(os.path.join(repo, "models", name)) as f:
         cfg = json.load(f)

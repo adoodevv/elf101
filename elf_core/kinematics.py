@@ -107,12 +107,18 @@ class SO101Kinematics:
         for lift, elbow, wrist in ((0, 0, 60), (-50, 60, 75), (30, -30, 80), (-20, 30, 70)):
             seeds.append(np.array([pan, lift, elbow, wrist, 0.0]))
         xyz = np.asarray(xyz, float)
-        tries = [(1.0, 0.0)] if max_tilt_deg <= tol_deg else [(1.0, 0.0), (0.05, max_tilt_deg)]
-        if lean_first:                      # any tilt will do: skip the straight-down attempt
-            tries = tries[-1:]
+        down, lean = (1.0, 0.0), (0.05, max_tilt_deg)
+        if max_tilt_deg <= tol_deg:
+            tries = [(*down, seeds)]
+        elif lean_first:                    # any tilt will do: skip the straight-down attempt
+            tries = [(*lean, seeds)]
+        else:
+            # straight down from the two likeliest starts, then the allowed lean, and only then
+            # the unlikely starts: where straight down is impossible, they all fail slowly
+            tries = [(*down, seeds[:2]), (*lean, seeds[:2]), (*down, seeds[2:]), (*lean, seeds[2:])]
         best = None
-        for w_dir, allow in tries:
-            for s in seeds:
+        for w_dir, allow, starts in tries:
+            for s in starts:
                 q = self._solve(xyz, yaw_deg, s, iters, w_dir)
                 info = self.errors(q, xyz, yaw_deg)
                 ok = (info["err_mm"] <= tol_mm and info["tilt_deg"] <= max(allow, tol_deg)
@@ -152,7 +158,7 @@ class SO101Kinematics:
 
     def _solve(self, xyz, yaw_deg, q0, iters, w_dir=1.0):
         q = np.clip(q0.copy(), LIMITS_DEG[:, 0], LIMITS_DEG[:, 1])
-        lam = 0.01
+        lam, stuck = 0.01, 0
         for _ in range(iters):
             r = self._residual(q, xyz, yaw_deg, w_dir)
             nr = np.linalg.norm(r)
@@ -166,7 +172,11 @@ class SO101Kinematics:
             step = np.linalg.solve(jac.T @ jac + lam * np.eye(5), jac.T @ r)
             step = np.clip(step, -30.0, 30.0)
             q_new = np.clip(q + step, LIMITS_DEG[:, 0], LIMITS_DEG[:, 1])
-            if np.linalg.norm(self._residual(q_new, xyz, yaw_deg, w_dir)) < nr:
+            nr_new = np.linalg.norm(self._residual(q_new, xyz, yaw_deg, w_dir))
+            stuck = stuck + 1 if nr_new > nr * 0.999 else 0
+            if stuck >= 6:                  # no longer getting closer: it won't
+                break
+            if nr_new < nr:
                 q, lam = q_new, max(lam * 0.3, 1e-4)
             else:
                 lam *= 3.0

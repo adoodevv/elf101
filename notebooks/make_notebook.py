@@ -20,14 +20,14 @@ Runs top to bottom on **Google Colab with a GPU** (Runtime → Change runtime ty
 6. Compile to a BPU `.bin` with the RDK X5 toolchain (`hb_mapper`, x86 only, so Colab works)
 7. Save `elf_items_bayese_640x640_nv12.bin` to Drive → copy to `~/elf101/models/` on the board
 
-Class order matters: **sweet = 0, cat = 1, tree = 2, hand = 3** (same as `models/elf_items_hand.list`)."""),
+Class order matters: **sweet = 0, cat = 1, tree = 2, hand = 3** (same as `models/elf_items_toys.list`)."""),
 md("## 0. Settings"),
 code("""# Where your labelled dataset zip is (upload it to Drive first)
-DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_hand_yolo.zip"
+DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_toys_yolo.zip"
 OUT_DIR     = "/content/drive/MyDrive/elf101/model"     # results are copied here
 
 CLASSES   = ["sweet", "cat", "tree", "hand"]
-NAME      = "elf_items_hand"   # file name of the exported model
+NAME      = "elf_items_toys"   # file name of the exported model
 COMPILE   = False   # True = also compile the .bin here (downloads several GB first)
 TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 test, ~15 val
 MODEL     = "yolo11n.pt"
@@ -98,13 +98,13 @@ for split, items in splits.items():
                 cls = remap[int(p[0])]; counts[split][CLASSES[cls]] += 1
                 lines.append(" ".join([str(cls)] + p[1:]))
         (DS / "labels" / split / (stem + ".txt")).write_text("\\n".join(lines) + "\\n")
-# Hands reach in from every side, but the photos were taken from one: add training copies of the
-# hand photos turned by 90 degrees each way.
+# Hands reach in from every side and toys lie every way round, but the photos show only some of
+# that: add training copies of the hand and toy photos turned by 90 degrees each way.
 import cv2
-HAND, turned = CLASSES.index("hand"), 0
+TURN, turned = {CLASSES.index(c) for c in ("hand", "cat", "tree")}, 0
 for lab in sorted((DS / "labels" / "train").glob("*.txt")):
     rows = [list(map(float, l.split())) for l in open(lab) if l.strip()]
-    if not any(int(r[0]) == HAND for r in rows):
+    if not any(int(r[0]) in TURN for r in rows):
         continue
     img = cv2.imread(str(next((DS / "images" / "train").glob(lab.stem + ".*"))))
     for tag, code_, f in (("cw", cv2.ROTATE_90_CLOCKWISE, lambda x, y: (1 - y, x)),

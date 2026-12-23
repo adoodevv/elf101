@@ -21,7 +21,7 @@
     "lift_m": 0.07,
     "cartesian_steps": 5,
     "max_tilt_deg": 20,
-    "grasp_tilt_deg": 5
+    "grasp_tilt_deg": 12
   },
   "poses": {
     "rest": {
@@ -68,10 +68,22 @@
       "sweet": 0.001,
       "cat": 0.012,
       "tree": 0.007
+    },
+    "open_pct": {
+      "cat": 88,
+      "tree": 88
+    },
+    "size_mm": {
+      "cat": [43, 27],
+      "tree": [53, 28]
     }
+  },
+  "tray": {
+    "floor_px": [[327, 78], [660, 78], [646, 398], [334, 404]]
   },
   "detector": {
     "topic": "/hobot_dnn_detection",
+    "image_topic": "/image",
     "settle_s": 0.4,
     "frames": 3
   },

@@ -232,10 +232,12 @@ class ElfArm:
         g = self.read()["gripper"]
         return abs(g - self.cfg.gripper_close_pct) > self.cfg.gripper_empty_margin_pct
 
-    def pick(self, x: float, y: float, z: float, yaw_deg: float | None) -> bool:
+    def pick(self, x: float, y: float, z: float, yaw_deg: float | None,
+             open_pct: float | None = None) -> bool:
         """Top-down grasp of an item whose grasp point is (x, y, z). Returns True when
         something is still in the jaws after lifting it. Plans every waypoint first,
-        so an unreachable item raises before the arm moves."""
+        so an unreachable item raises before the arm moves. `open_pct`: how wide to open
+        the jaws for this item (default gripper_open_pct)."""
         c = self.cfg
         grasp = np.array([x, y, z])
         hover = grasp + [0, 0, c.hover_m]
@@ -244,7 +246,7 @@ class ElfArm:
         down = self.plan_line(hover, grasp, yaw_deg, c.grasp_tilt_deg, seed=hover_q)
         up = self.plan_line(grasp, lift, yaw_deg, seed=down[-1])
 
-        self.move_joints({**hover_q, "gripper": c.gripper_open_pct})
+        self.move_joints({**hover_q, "gripper": c.gripper_open_pct if open_pct is None else open_pct})
         corr = self.settle(hover_q)                       # line up above the item
         self.follow(self.offset(down, corr), c.slow_speed_deg_s)
         corr = self.settle(down[-1], corr)                # and at the grasp point
