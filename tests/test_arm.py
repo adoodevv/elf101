@@ -394,3 +394,15 @@ def test_jaw_offset_is_measured_and_then_cancelled():
             along, across = t.rot(a + zero).T @ (cube - m)
             assert abs(along) < 0.002 and abs(across) < 0.005, (x, y, yaw, along, across)
             assert abs((a + zero - yaw + 90) % 180 - 90) < 2.5
+
+
+def test_flat_hand_box_on_the_picture_edge_is_ignored():
+    from types import SimpleNamespace as N
+    from elf_core.perception import hand_present
+
+    def msg(w, h):
+        roi = N(type="hand", confidence=0.6, rect=N(x_offset=0, y_offset=543, width=w, height=h))
+        return N(targets=[N(type="", rois=[roi])])
+    assert not hand_present(msg(940, 1), min_conf=0.3, min_px=16)
+    assert hand_present(msg(200, 40), min_conf=0.3, min_px=16)
+    assert hand_present(msg(940, 1))                       # D-Robotics' model: unfiltered, as before
