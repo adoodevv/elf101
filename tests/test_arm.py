@@ -364,7 +364,7 @@ def test_jaw_offset_is_measured_and_then_cancelled():
 
     def gripper(pct, settle=0.0):
         r = grip(pct, settle)
-        if pct == t.RELEASE_PCT:                                       # the cube is let go here
+        if pct == t.RELEASE_PCT and settle == arm.cfg.release_settle_s:   # the cube is let go here
             p, a = true_middle(arm.read(), sits + creep * state["n"])
             state.update(at=p, side=(a + zero) % 90, n=state["n"] + 1)
         return r

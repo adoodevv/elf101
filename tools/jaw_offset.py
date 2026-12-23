@@ -28,7 +28,7 @@ from elf_core import config as C  # noqa: E402
 from elf_core.arm import JOINTS, ElfArm, UnreachableError  # noqa: E402
 from elf_core.table import TableModel  # noqa: E402
 
-HANDOVER_PCT, RELEASE_PCT = 50.0, 35.0
+HANDOVER_PCT, RELEASE_PCT = 50.0, 50.0     # release wide enough that no finger touches the cube
 RETRY_DZ = (0.0, -0.003, -0.006)
 
 
@@ -97,11 +97,13 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
     def lower(q, corr, z_to):
         down = arm.plan_line([x, y, z + 0.05], [x, y, z_to], None, arm.cfg.grasp_tilt_deg, seed=q)
         arm.follow(arm.offset(down, corr), arm.cfg.slow_speed_deg_s)
-        arm.settle(down[-1], corr)
-        return down[-1]
+        return down[-1], arm.settle(down[-1], corr), z_to
 
-    def up(q):
-        arm.move_joints(arm.solve([x, y, z + 0.07], None, seed=q))
+    def up(q, corr, z_from):
+        """Straight up in small steps, keeping the correction for the arm's sag: without both,
+        the fingertips swing sideways as they leave and drag the cube along."""
+        path = arm.plan_line([x, y, z_from], [x, y, z + 0.07], None, seed=q)
+        arm.follow(arm.offset(path, corr), arm.cfg.slow_speed_deg_s)
 
     def hand_over(roll):
         q, corr = above(roll, 0.05, HANDOVER_PCT)
@@ -114,7 +116,7 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
                 break
             log("  nothing held, let's try again")
             arm.gripper(HANDOVER_PCT, 0.3)
-        up(g)
+        up(*g)
 
     def turn_of(q):
         a = arm.kin.fk([q[j] for j in JOINTS])[:3, 0]
@@ -131,7 +133,7 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
             q, corr = above(roll, 0.05, arm.cfg.gripper_close_pct)
         g = lower(q, corr, z + 0.002)
         arm.gripper(RELEASE_PCT, arm.cfg.release_settle_s)
-        up(g)
+        up(*g)
         arm.rest()
         got = look()
         if got is None:
@@ -139,17 +141,17 @@ def run(arm, look, table, height, spot, rolls, ask=input, log=print):
         else:
             uv, side = got
             t = table.to_table(*uv)
-            turns.append(turn_of(g)); seen.append(t); sides.append(side)
+            turns.append(turn_of(g[0])); seen.append(t); sides.append(side)
             log(f"  {i}/{len(rolls)}: wrist {roll:+.0f}, landed {1000 * (t[0] - x):+.1f} mm forward, "
                 f"{1000 * (t[1] - y):+.1f} mm left" + ("" if side is None else f", sides at {side:.0f} deg"))
         if i == len(rolls):
             break
         for dz in RETRY_DZ:
-            q, corr = above(roll, 0.05, RELEASE_PCT + 15)
+            q, corr = above(roll, 0.05, RELEASE_PCT + 10)
             g = lower(q, corr, z + dz)
             arm.gripper(arm.cfg.gripper_close_pct, arm.cfg.gripper_settle_s)
             held = arm.holding()
-            up(g)
+            up(*g)
             if held and arm.holding():
                 break
         else:
