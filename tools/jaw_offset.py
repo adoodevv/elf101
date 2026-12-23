@@ -9,8 +9,9 @@ config/table_calib.json was made with the wrist in its usual direction, so it is
 there. If the jaws don't close exactly on the wrist's turning axis, a turned wrist puts them
 beside the item. Here the arm sets one Milo cube down on the same spot with the wrist turned
 five ways. The camera sees how far, and which way round, the cube lands each time, and that
-gives the offset (arm.jaw_offset_mm) and any error in the wrist's zero (arm.jaw_yaw_offset_deg).
-Both are written to config/elf.json. There is NO hand detection here: keep clear when it moves.
+gives the offset (arm.jaw_offset_mm), any error in the wrist's zero (arm.jaw_yaw_offset_deg)
+and in the camera map there (arm.map_shift_mm). They are
+written to config/elf.json. There is NO hand detection here: keep clear when it moves.
 """
 import argparse
 import json
@@ -38,29 +39,22 @@ def rot(deg):
     return np.array([[c, -s], [s, c]])
 
 
-def fit(spot, turns, seen, usual_turn, log=print):
-    """`turns`: jaw direction (deg, full circle) at each set-down; `seen`: where the camera map
-    says the cube landed; `usual_turn`: the jaw direction the map was made with, at this spot.
-    Returns (offset [along the jaws, across them] in metres, rms in metres)."""
+def fit(spot, turns, seen):
+    """`turns`: the jaws' real direction (deg, full circle) at each set-down; `seen`: where the
+    camera map says the cube landed. Jaws centre a cube along their closing direction but not
+    across it, so where it sits across them is left free at every set-down.
+    Returns (map shift [x, y], jaw offset along the jaws, sits across the jaws [...], rms), metres."""
     n = len(turns)
-    k = np.arange(n, dtype=float)
     rows, rhs = [], []
     for i in range(n):
-        x, y = rot(turns[i])[:, 0], rot(turns[i])[:, 1]
+        r = rot(turns[i])
         for a in (0, 1):
-            # seen = spot + fixed shift + jaw middle + (where the cube sits + creep) across the jaws
-            rows.append([a == 0, a == 1, x[a], y[a], k[i] * y[a]])
+            rows.append([a == 0, a == 1, r[a, 0]] + [r[a, 1] if k == i else 0.0 for k in range(n)])
             rhs.append(seen[i][a] - spot[a])
-    m, r = np.array(rows, float), np.array(rhs)
-    sol = np.linalg.lstsq(m, r, rcond=None)[0]
-    e = (m @ sol - r).reshape(n, 2)
-    rms = float(np.sqrt(np.mean(np.sum(e ** 2, axis=1))))
-    # the map is right at the usual turn, so there the fixed shift cancels the offset
-    back = -rot(usual_turn).T @ sol[:2]
-    log(f"along the jaws: {sol[2] * 1000:+.1f} mm from turning, {back[0] * 1000:+.1f} mm from the map "
-        "(these should be close)")
-    log(f"cube crept {sol[4] * 1000:+.1f} mm per set-down; fit error {rms * 1000:.1f} mm")
-    return [float((sol[2] + back[0]) / 2), float(back[1])], rms, float(abs(sol[2] - back[0]))
+    m, v = np.array(rows, float), np.array(rhs)
+    sol = np.linalg.lstsq(m, v, rcond=None)[0]
+    e = (m @ sol - v).reshape(n, 2)
+    return sol[:2], float(sol[2]), sol[3:], float(np.sqrt(np.mean(np.sum(e ** 2, axis=1))))
 
 
 def cube_turn(image, box):
@@ -172,19 +166,23 @@ def result(raw, log=print):
     if len(raw["turns"]) < 5:
         log(f"Only {len(raw['turns'])} good set-downs, need 5. Nothing saved.")
         return None
-    off, rms, gap = fit(raw["spot"], raw["turns"], raw["seen"], raw["usual_turn"], log)
-    d = [s - t for s, t in zip(raw["sides"], raw["turns"]) if s is not None]
+    d = [b - t for b, t in zip(raw["sides"], raw["turns"]) if b is not None]
     zero = mean_mod90(d) if len(d) >= 4 else 0.0
-    spread = max((abs((v - zero + 45) % 90 - 45) for v in d), default=0.0)
-    log(f"jaw middle: {off[0] * 1000:+.1f} mm along the jaws, {off[1] * 1000:+.1f} mm across them")
+    spread = max((abs((v - zero + 45) % 90 - 45) for v in d), default=99.0)
     log(f"wrist zero: {zero:+.1f} deg off (spread {spread:.0f} deg)")
-    if rms > 0.003 or gap > 0.006:
+    if spread > 10:
+        log("The cube's sides weren't clear, so nothing was saved. Send Claude this output.")
+        return None
+    shift, along, across, rms = fit(raw["spot"], [t + zero for t in raw["turns"]], raw["seen"])
+    log(f"jaw middle: {along * 1000:+.1f} mm along the jaws; camera map shifted {shift[0] * 1000:+.1f} mm "
+        f"forward, {shift[1] * 1000:+.1f} mm left; fit error {rms * 1000:.1f} mm")
+    if rms > 0.002:
         log("The set-downs don't agree well enough, so nothing was saved. Send Claude this output.")
         return None
-    if spread > 10:
-        log("The cube's sides weren't clear: keeping the wrist zero as it was.")
-        zero = None
-    return off, zero
+    # across the jaws: where the cube sat when it was put in by hand, in the middle of the fingers
+    return {"jaw_yaw_offset_deg": round(-zero, 1), "map_shift_mm": [round(1000 * float(v), 1) for v in shift],
+            "map_shift_turn_deg": round(raw["usual_turn"], 1),
+            "jaw_offset_mm": [round(1000 * along, 1), round(1000 * float(across[0]), 1)]}
 
 
 def main():
@@ -201,10 +199,7 @@ def main():
     def finish(raw):
         r = result(raw)
         if r:
-            off, zero = r
-            cfg["arm"]["jaw_offset_mm"] = [round(1000 * v, 1) for v in off]
-            if zero is not None:
-                cfg["arm"]["jaw_yaw_offset_deg"] = round(-zero, 1)
+            cfg["arm"].update(r)
             C.save(cfg)
             print("saved to config/elf.json")
 

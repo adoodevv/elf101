@@ -66,6 +66,8 @@ class ArmConfig:
     settle_max_deg: float = 10.0
     # middle of the jaws from the wrist's turning axis: along the jaws, across them (jaw_offset.py)
     jaw_offset_mm: tuple = (0.0, 0.0)
+    map_shift_mm: tuple = (0.0, 0.0)    # camera map error, measured by the same tool...
+    map_shift_turn_deg: float | None = None  # ...where the usual wrist points the jaws this way
     poses: dict = field(default_factory=dict)  # "rest", "hamper_0".. : {motor: value}
 
     @classmethod
@@ -219,19 +221,26 @@ class ElfArm:
         return math.atan2(a[1], a[0])
 
     def turned(self, xyz, yaw_deg: float) -> tuple[np.ndarray, dict]:
-        """Where to send the arm so that jaws turned to `yaw_deg` close around `xyz`, plus the
-        joints there. The camera map is exact with the wrist at its usual (rest) direction;
-        turned away from it, the jaws' middle swings round the wrist's axis."""
+        """Where to send the arm so that jaws turned to `yaw_deg` close around `xyz` (a point
+        from the camera map), plus the joints there. The map was made with the wrist at its
+        usual direction; turned away from it, the jaws' middle swings round the wrist's axis.
+        tools/jaw_offset.py measures how far."""
+        c = self.cfg
         xyz = np.asarray(xyz, float)
         q = self.solve(xyz, yaw_deg)
-        ox, oy = (v / 1000 for v in self.cfg.jaw_offset_mm)
-        if not (ox or oy) or not self.cfg.poses.get("rest"):
+        ox, oy = (v / 1000 for v in c.jaw_offset_mm)
+        if not (ox or oy):
             return xyz, q
-        usual = self._jaw_turn(self.solve(xyz, None, seed={**q, "wrist_roll": self.cfg.poses["rest"]["wrist_roll"]}))
 
-        def middle(t):
+        def middle(model_turn):
+            t = model_turn - math.radians(c.jaw_yaw_offset_deg)         # the jaws' real direction
             return np.array([ox * math.cos(t) - oy * math.sin(t), ox * math.sin(t) + oy * math.cos(t), 0.0])
-        at = xyz + middle(usual) - middle(self._jaw_turn(q))
+        shift = np.array([c.map_shift_mm[0] / 1000, c.map_shift_mm[1] / 1000, 0.0])
+        if c.map_shift_turn_deg is not None and c.poses.get("rest"):
+            # the usual wrist direction swings with the base, and the map's error with it
+            usual = self.solve(xyz, None, seed={**q, "wrist_roll": c.poses["rest"]["wrist_roll"]})
+            shift = shift + middle(math.radians(c.map_shift_turn_deg)) - middle(self._jaw_turn(usual))
+        at = xyz - shift - middle(self._jaw_turn(q))
         return at, self.solve(at, yaw_deg, seed=q)
 
     def plan_line(self, a, b, yaw_deg, end_tilt_deg: float | None = None, seed=None) -> list[dict]:

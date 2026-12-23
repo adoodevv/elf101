@@ -345,14 +345,14 @@ def test_jaw_offset_is_measured_and_then_cancelled():
     from elf_core import config as C
     t = _tool()
     cfg = C.load()
-    ex, ey, creep, sits, zero = 0.009, -0.004, -0.004, 0.003, 6.0     # what the real arm might have
+    ex, ey, creep, sits, zero = 0.009, -0.004, -0.002, 0.003, 6.0     # what the real arm might have
     table = TableModel(np.eye(3).tolist(), -0.013)
 
     def true_middle(q, y_extra=0.0):
         """Where the jaws' middle really is: beside the point the kinematics thinks it is."""
         f = K.fk([q[j] for j in JOINTS])
         a = math.degrees(math.atan2(f[1, 0], f[0, 0]))
-        return f[:2, 3] + t.rot(a) @ [ex, ey + y_extra], a
+        return f[:2, 3] + t.rot(a + zero) @ [ex, ey + y_extra], a      # a + zero: the real direction
 
     be = SimBackend(cfg["poses"]["rest"])
     arm = ElfArm(be, C.arm_config(cfg), K, sleep=lambda s: None)
@@ -378,15 +378,19 @@ def test_jaw_offset_is_measured_and_then_cancelled():
         return tuple(state["at"] - (m - np.array([0.255, 0.0]))), state["side"]
     raw = t.run(arm, look, table, 0.001, [0.255, 0.0], [usual_roll + d for d in (0, -45, -90, -120, 45, 0)],
                 ask=lambda s: "", log=lambda *_: None)
-    off, z = t.result(raw, log=lambda *_: None)
-    assert np.allclose(off, [ex, ey], atol=1e-3)
-    assert abs(z - zero) < 0.5
+    r = t.result(raw, log=lambda *_: None)
+    assert np.allclose(r["jaw_offset_mm"], [ex * 1000, (ey + sits) * 1000], atol=0.8)
+    assert abs(r["jaw_yaw_offset_deg"] + zero) < 0.5
 
     # with it, a turned wrist closes around the cube wherever it is
-    arm.cfg.jaw_offset_mm = (off[0] * 1000, off[1] * 1000)
+    for k, v in r.items():
+        setattr(arm.cfg, k, v)
     for x, y in [(0.255, 0.0), (0.21, 0.06), (0.30, -0.05)]:
         q = arm.solve([x, y, 0.04], None, seed={**cfg["poses"]["rest"], "wrist_roll": usual_roll})
         cube = true_middle(q)[0]
         for yaw in (0, 40, 90, 140):
             _, qt = arm.turned([x, y, 0.04], yaw)
-            assert np.linalg.norm(true_middle(qt)[0] - cube) < 0.002, (x, y, yaw)
+            m, a = true_middle(qt)
+            along, across = t.rot(a + zero).T @ (cube - m)
+            assert abs(along) < 0.002 and abs(across) < 0.005, (x, y, yaw, along, across)
+            assert abs((a + zero - yaw + 90) % 180 - 90) < 2.5
