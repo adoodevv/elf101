@@ -64,6 +64,8 @@ class ArmConfig:
     settle_wait_s: float = 0.15
     settle_tol_deg: float = 0.6
     settle_max_deg: float = 10.0
+    # middle of the jaws from the wrist's turning axis: along the jaws, across them (jaw_offset.py)
+    jaw_offset_mm: tuple = (0.0, 0.0)
     poses: dict = field(default_factory=dict)  # "rest", "hamper_0".. : {motor: value}
 
     @classmethod
@@ -212,6 +214,26 @@ class ElfArm:
                 f"tilt {info['tilt_deg']:.0f} deg, yaw err {info['yaw_err_deg']:.0f} deg)")
         return dict(zip(JOINTS, (float(v) for v in q)))
 
+    def _jaw_turn(self, q: dict) -> float:
+        a = self.kin.fk([q[j] for j in JOINTS])[:3, 0]
+        return math.atan2(a[1], a[0])
+
+    def turned(self, xyz, yaw_deg: float) -> tuple[np.ndarray, dict]:
+        """Where to send the arm so that jaws turned to `yaw_deg` close around `xyz`, plus the
+        joints there. The camera map is exact with the wrist at its usual (rest) direction;
+        turned away from it, the jaws' middle swings round the wrist's axis."""
+        xyz = np.asarray(xyz, float)
+        q = self.solve(xyz, yaw_deg)
+        ox, oy = (v / 1000 for v in self.cfg.jaw_offset_mm)
+        if not (ox or oy) or not self.cfg.poses.get("rest"):
+            return xyz, q
+        usual = self._jaw_turn(self.solve(xyz, None, seed={**q, "wrist_roll": self.cfg.poses["rest"]["wrist_roll"]}))
+
+        def middle(t):
+            return np.array([ox * math.cos(t) - oy * math.sin(t), ox * math.sin(t) + oy * math.cos(t), 0.0])
+        at = xyz + middle(usual) - middle(self._jaw_turn(q))
+        return at, self.solve(at, yaw_deg, seed=q)
+
     def plan_line(self, a, b, yaw_deg, end_tilt_deg: float | None = None, seed=None) -> list[dict]:
         """IK waypoints along the straight line a -> b (all solved before moving)."""
         out = []
@@ -239,10 +261,13 @@ class ElfArm:
         so an unreachable item raises before the arm moves. `open_pct`: how wide to open
         the jaws for this item (default gripper_open_pct)."""
         c = self.cfg
-        grasp = np.array([x, y, z])
-        hover = grasp + [0, 0, c.hover_m]
+        hover = np.array([x, y, z + c.hover_m])
+        if yaw_deg is None:
+            hover_q = self.solve(hover, None)
+        else:
+            hover, hover_q = self.turned(hover, yaw_deg)
+        grasp = hover - [0, 0, c.hover_m]
         lift = grasp + [0, 0, c.lift_m]
-        hover_q = self.solve(hover, yaw_deg)
         down = self.plan_line(hover, grasp, yaw_deg, c.grasp_tilt_deg, seed=hover_q)
         up = self.plan_line(grasp, lift, yaw_deg, seed=down[-1])
 

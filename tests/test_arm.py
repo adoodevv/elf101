@@ -329,3 +329,64 @@ def test_jaws_stay_inside_the_tray_walls():
     assert yaw == 0                                                # close along the wall
     assert p._fit_jaws(0.25, 0.085, 90, 88) is None                # can't: a finger would hit it
     assert p._fit_jaws(0.25, 0.070, 90, 88)[1] == 78               # opens less to fit
+
+
+# ---------------------------------------------------------------- jaws beside the wrist's axis
+def _tool():
+    import importlib.util
+    p = os.path.join(os.path.dirname(__file__), "..", "tools", "jaw_offset.py")
+    spec = importlib.util.spec_from_file_location("jaw_offset", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_jaw_offset_is_measured_and_then_cancelled():
+    from elf_core import config as C
+    t = _tool()
+    cfg = C.load()
+    ex, ey, creep, sits, zero = 0.009, -0.004, -0.004, 0.003, 6.0     # what the real arm might have
+    table = TableModel(np.eye(3).tolist(), -0.013)
+
+    def true_middle(q, y_extra=0.0):
+        """Where the jaws' middle really is: beside the point the kinematics thinks it is."""
+        f = K.fk([q[j] for j in JOINTS])
+        a = math.degrees(math.atan2(f[1, 0], f[0, 0]))
+        return f[:2, 3] + t.rot(a) @ [ex, ey + y_extra], a
+
+    be = SimBackend(cfg["poses"]["rest"])
+    arm = ElfArm(be, C.arm_config(cfg), K, sleep=lambda s: None)
+    arm.cfg.jaw_yaw_offset_deg = 0.0
+    arm.cfg.jaw_offset_mm = (0.0, 0.0)
+    be.object_width_pct = 17.0
+    state = {"n": 0, "at": None, "side": 0.0}
+    grip = arm.gripper
+
+    def gripper(pct, settle=0.0):
+        r = grip(pct, settle)
+        if pct == t.RELEASE_PCT:                                       # the cube is let go here
+            p, a = true_middle(arm.read(), sits + creep * state["n"])
+            state.update(at=p, side=(a + zero) % 90, n=state["n"] + 1)
+        return r
+    arm.gripper = gripper
+    usual_roll = cfg["poses"]["rest"]["wrist_roll"]
+
+    # the camera map was made with the usual wrist, so it calls that jaw middle "the arm's x, y"
+    def look():
+        q = arm.solve([0.255, 0.0, -0.012], None, seed={**cfg["poses"]["rest"], "wrist_roll": usual_roll})
+        m, _ = true_middle(q)
+        return tuple(state["at"] - (m - np.array([0.255, 0.0]))), state["side"]
+    raw = t.run(arm, look, table, 0.001, [0.255, 0.0], [usual_roll + d for d in (0, -45, -90, -120, 45, 0)],
+                ask=lambda s: "", log=lambda *_: None)
+    off, z = t.result(raw, log=lambda *_: None)
+    assert np.allclose(off, [ex, ey], atol=1e-3)
+    assert abs(z - zero) < 0.5
+
+    # with it, a turned wrist closes around the cube wherever it is
+    arm.cfg.jaw_offset_mm = (off[0] * 1000, off[1] * 1000)
+    for x, y in [(0.255, 0.0), (0.21, 0.06), (0.30, -0.05)]:
+        q = arm.solve([x, y, 0.04], None, seed={**cfg["poses"]["rest"], "wrist_roll": usual_roll})
+        cube = true_middle(q)[0]
+        for yaw in (0, 40, 90, 140):
+            _, qt = arm.turned([x, y, 0.04], yaw)
+            assert np.linalg.norm(true_middle(qt)[0] - cube) < 0.002, (x, y, yaw)

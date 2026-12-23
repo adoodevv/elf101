@@ -7,6 +7,7 @@
     "max_speed_deg_s": 60,
     "slow_speed_deg_s": 25,
     "jaw_yaw_offset_deg": 0,
+    "jaw_offset_mm": [0, 0],
     "tcp": null
   },
   "gripper": {
