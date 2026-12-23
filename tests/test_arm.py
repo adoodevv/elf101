@@ -247,9 +247,9 @@ def test_arm_calibrates_the_camera_itself():
 
 def test_gate_says_why_it_is_waiting():
     g = MotionGate(max_age=0.2, resume_delay=1.0)
-    assert "hand detector" in g.why_blocked(0.0)
+    assert "hands detector" in g.why_blocked(0.0)
     g.update(False, 1.0)
-    assert "a hand" in g.why_blocked(1.1) and "hand detector" in g.why_blocked(2.0)
+    assert "a hand" in g.why_blocked(1.1) and "hands detector" in g.why_blocked(2.0)
     g.update(True, 2.0)
     assert not g.may_move(2.1) and "stay clear" in g.why_blocked(2.1)
 
@@ -267,3 +267,18 @@ def test_refit_removes_creep():
     assert model.rms_mm < 0.01
     for p in spots:
         assert np.allclose(model.to_table(*to_px(p)), p, atol=1e-6)
+
+
+def test_gate_needs_both_detectors():
+    g = MotionGate(max_age=0.2, resume_delay=1.0, sources=("hand", "item"))
+    for k in range(60):
+        g.update(True, k / 30, "hand")
+    assert not g.may_move(2.0)                       # the item detector never spoke
+    t = 2.0
+    for k in range(60):
+        t = 2.0 + k / 30
+        g.update(True, t, "hand"); g.update(True, t, "item")
+    assert g.may_move(t)
+    g.update(False, t + 0.03, "item")                # only our own model sees the hand
+    g.update(True, t + 0.03, "hand")
+    assert not g.may_move(t + 0.04) and "a hand" in g.why_blocked(t + 0.04)

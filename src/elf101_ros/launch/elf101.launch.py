@@ -33,7 +33,13 @@ def _include(pkg, path, args=None):
 def _item_detector(context):
     """Write dnn_node_example's config with absolute paths into a temp file."""
     repo = os.path.expanduser(LaunchConfiguration("repo_dir").perform(context))
-    with open(os.path.join(repo, "models", "elf_items_workconfig.json")) as f:
+    # the model that also knows hands, if it is on the board; otherwise the items-only one
+    name = LaunchConfiguration("item_config").perform(context)
+    if not name:
+        both = os.path.join(repo, "models", "elf_items_hand_bayese_640x640_nv12.bin")
+        name = "elf_items_hand_workconfig.json" if os.path.isfile(both) else "elf_items_workconfig.json"
+    print(f"item detector config: {name}")
+    with open(os.path.join(repo, "models", name)) as f:
         cfg = json.load(f)
     for key in ("model_file", "cls_names_list"):
         if not os.path.isabs(cfg[key]):
@@ -62,6 +68,8 @@ def generate_launch_description():
         DeclareLaunchArgument("arm_backend", default_value="lerobot"),
         DeclareLaunchArgument("packing", default_value="true"),
         DeclareLaunchArgument("autostart", default_value="false"),
+        DeclareLaunchArgument("item_config", default_value="",
+                              description="file in models/, e.g. elf_items_workconfig.json for items only"),
         DeclareLaunchArgument("item_parser", default_value="",
                               description="override dnn_Parser, e.g. yolov8"),
         DeclareLaunchArgument("mipi_channel", default_value="0"),

@@ -54,7 +54,9 @@ class ElfNode(Node):
         files = cfg["files"]
 
         hg = cfg["hand_guard"]
-        self.gate = MotionGate(max_age=hg["max_age_s"], resume_delay=hg["resume_s"])
+        # both BPU models watch for hands: D-Robotics' body/hand model and our own detector
+        self.gate = MotionGate(max_age=hg["max_age_s"], resume_delay=hg["resume_s"], sources=("hand", "item"))
+        self.item_hand_conf = hg.get("item_min_conf", 0.3)
         self.hand_types = hg["types"]
         self.classes = cfg["items"]["classes"]
 
@@ -63,7 +65,7 @@ class ElfNode(Node):
                                           time.strftime("run-%Y%m%d-%H%M%S.jsonl")), "a")
         self._last_hand_seen: float | None = None
         self.at_rest = False
-        self._hand_was_present = False
+        self._hand_was_present = {"hand": False, "item": False}
 
         # ---- arm
         if backend_kind == "sim":
@@ -120,21 +122,25 @@ class ElfNode(Node):
         with self._det_lock:
             self._dets.append((time.monotonic(), detections(msg, self.classes)))
             del self._dets[:-10]
+        self._hand_report(msg, "item", self.item_hand_conf)
 
     def _on_hands(self, msg):
+        self._hand_report(msg, "hand", 0.0)
+
+    def _hand_report(self, msg, source: str, min_conf: float) -> None:
         from elf_core.perception import hand_present
         now = time.monotonic()
-        present = hand_present(msg, self.hand_types)
-        self.gate.update(not present, now)
-        if present and not self._hand_was_present:
+        present = hand_present(msg, self.hand_types, min_conf)
+        self.gate.update(not present, now, source)
+        if present and not self._hand_was_present[source]:
             self._last_hand_seen = now
             stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-            self.event("hand_in", image_stamp=stamp, wall=time.time())
+            self.event("hand_in", seen_by=source, image_stamp=stamp, wall=time.time())
             self.packer.tray_changed()          # someone is reaching into the tray
-        if not present and self._hand_was_present:
-            self.event("hand_out")
-        self._hand_was_present = present
-        self.pub_clear.publish(Bool(data=not present))
+        if not present and self._hand_was_present[source]:
+            self.event("hand_out", seen_by=source)
+        self._hand_was_present[source] = present
+        self.pub_clear.publish(Bool(data=not any(self._hand_was_present.values())))
 
     def _on_pause(self, t):
         lat = None if self._last_hand_seen is None else round((t - self._last_hand_seen) * 1000, 1)

@@ -14,19 +14,21 @@ Runs top to bottom on **Google Colab with a GPU** (Runtime → Change runtime ty
 
 1. Load your labelled photos (YOLO format zip from Roboflow or Label Studio)
 2. Split into train / val / test
-3. Fine-tune YOLO11n at 640×640 on `sweet`, `cat`, `tree`
+3. Fine-tune YOLO11n at 640×640 on `sweet`, `cat`, `tree`, `hand`
 4. Measure against the proposal's target: **≥ 90 % of items found and named** on the test images
 5. Export ONNX the RDK Model Zoo way (6 outputs, `[cls, box] × 3`)
 6. Compile to a BPU `.bin` with the RDK X5 toolchain (`hb_mapper`, x86 only, so Colab works)
 7. Save `elf_items_bayese_640x640_nv12.bin` to Drive → copy to `~/elf101/models/` on the board
 
-Class order matters: **sweet = 0, cat = 1, tree = 2** (same as `models/elf_items.list`)."""),
+Class order matters: **sweet = 0, cat = 1, tree = 2, hand = 3** (same as `models/elf_items_hand.list`)."""),
 md("## 0. Settings"),
 code("""# Where your labelled dataset zip is (upload it to Drive first)
-DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_yolo.zip"
+DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_hand_yolo.zip"
 OUT_DIR     = "/content/drive/MyDrive/elf101/model"     # results are copied here
 
-CLASSES   = ["sweet", "cat", "tree"]
+CLASSES   = ["sweet", "cat", "tree", "hand"]
+NAME      = "elf_items_hand"   # file name of the exported model
+COMPILE   = False   # True = also compile the .bin here (downloads several GB first)
 TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 test, ~15 val
 MODEL     = "yolo11n.pt"
 EPOCHS, IMGSZ, BATCH = 150, 640, 16
@@ -96,6 +98,24 @@ for split, items in splits.items():
                 cls = remap[int(p[0])]; counts[split][CLASSES[cls]] += 1
                 lines.append(" ".join([str(cls)] + p[1:]))
         (DS / "labels" / split / (stem + ".txt")).write_text("\\n".join(lines) + "\\n")
+# Hands reach in from every side, but the photos were taken from one: add training copies of the
+# hand photos turned by 90 degrees each way.
+import cv2
+HAND, turned = CLASSES.index("hand"), 0
+for lab in sorted((DS / "labels" / "train").glob("*.txt")):
+    rows = [list(map(float, l.split())) for l in open(lab) if l.strip()]
+    if not any(int(r[0]) == HAND for r in rows):
+        continue
+    img = cv2.imread(str(next((DS / "images" / "train").glob(lab.stem + ".*"))))
+    for tag, code_, f in (("cw", cv2.ROTATE_90_CLOCKWISE, lambda x, y: (1 - y, x)),
+                          ("ccw", cv2.ROTATE_90_COUNTERCLOCKWISE, lambda x, y: (y, 1 - x))):
+        cv2.imwrite(str(DS / "images" / "train" / f"{lab.stem}_{tag}.jpg"), cv2.rotate(img, code_))
+        with open(DS / "labels" / "train" / f"{lab.stem}_{tag}.txt", "w") as o:
+            for c, x, y, w, h in rows:
+                nx, ny = f(x, y)
+                o.write(f"{int(c)} {nx:.6f} {ny:.6f} {h:.6f} {w:.6f}\\n")
+        turned += 1
+print("turned copies added:", turned)
 yaml.safe_dump({"path": str(DS), "train": "images/train", "val": "images/val", "test": "images/test",
                 "names": {i: c for i, c in enumerate(CLASSES)}}, open(DS / "data.yaml", "w"))
 for s in splits:
@@ -175,33 +195,38 @@ runs after the BPU, inside `dnn_node_example`'s `ultralytics_yolo` parser."""),
 code("""!git clone -q --depth 1 -b rdk_x5 https://github.com/D-Robotics/rdk_model_zoo.git /content/rdk_model_zoo
 CONV = "/content/rdk_model_zoo/samples/vision/ultralytics_yolo/conversion"
 WORK = Path("/content/export"); WORK.mkdir(exist_ok=True)
-shutil.copy(BEST, WORK / "elf_items.pt")
-!cd {WORK} && python {CONV}/export_monkey_patch.py --pt elf_items.pt
+shutil.copy(BEST, WORK / f"{NAME}.pt")
+!cd {WORK} && python {CONV}/export_monkey_patch.py --pt {NAME}.pt
 import onnx
-om = onnx.load(str(WORK / "elf_items.onnx"))
+om = onnx.load(str(WORK / f"{NAME}.onnx"))
 shapes = [[d.dim_value for d in o.type.tensor_type.shape.dim] for o in om.graph.output]
 print(shapes)
-assert shapes == [[1, 80, 80, 3], [1, 80, 80, 64], [1, 40, 40, 3], [1, 40, 40, 64],
-                  [1, 20, 20, 3], [1, 20, 20, 64]], "unexpected outputs: check the Ultralytics version"
+assert shapes == [[1, s, s, k] for s in (80, 40, 20) for k in (len(CLASSES), 64)], "unexpected outputs: check the Ultralytics version"
+os.makedirs(OUT_DIR, exist_ok=True)
+for f in [WORK / f"{NAME}.onnx", WORK / f"{NAME}.pt"]:
+    shutil.copy(f, OUT_DIR)
+open(f"{OUT_DIR}/test_result_{NAME}.txt", "w").write("\\n".join(f"{c}: {f}/{t}" for c, (f, t) in per_class.items()) + f"\\nboxes on nothing: {extra}\\n")
+print("SAVED TO DRIVE:", OUT_DIR, "-> download", f"{NAME}.onnx")
 """),
 md("""## 5. Compile to a `.bin` with the RDK X5 toolchain
 
 `hb_mapper` needs Python 3.10 on x86 Linux. Colab's Python is newer, so `uv` makes a
 separate 3.10 environment for it. Calibration uses 50 training images."""),
-code("""!pip -q install uv
+code("""assert COMPILE, "Stopping here on purpose: the ONNX is saved in Drive. Set COMPILE = True to compile here too."
+!pip -q install uv
 !uv venv -q -p 3.10 /content/rdkenv
 !uv pip install -q -p /content/rdkenv/bin/python rdkx5-yolo-mapper
 CAL = WORK / "cal_images"; shutil.rmtree(CAL, ignore_errors=True); CAL.mkdir()
 train_imgs = sorted((DS / "images" / "train").iterdir())
 for p in random.Random(SEED).sample(train_imgs, min(50, len(train_imgs))):
     shutil.copy(p, CAL / p.name)
-!cd {WORK} && PATH=/content/rdkenv/bin:$PATH python {CONV}/mapper.py --onnx elf_items.onnx --cal-images cal_images --cal-sample-num 50 --output-dir {WORK}
+!cd {WORK} && PATH=/content/rdkenv/bin:$PATH python {CONV}/mapper.py --onnx {NAME}.onnx --cal-images cal_images --cal-sample-num 50 --output-dir {WORK}
 !ls -la {WORK}/*.bin"""),
-code("""BIN = WORK / "elf_items_bayese_640x640_nv12.bin"
+code("""BIN = WORK / f"{NAME}_bayese_640x640_nv12.bin"
 assert BIN.exists(), "mapper didn't produce the .bin: read the hb_mapper log above"
 !PATH=/content/rdkenv/bin:$PATH hb_model_info {BIN} | tail -30
 os.makedirs(OUT_DIR, exist_ok=True)
-for f in [BIN, WORK / "elf_items.onnx", Path(BEST)]:
+for f in [BIN, WORK / f"{NAME}.onnx", Path(BEST)]:
     shutil.copy(f, OUT_DIR)
 shutil.copytree("/content/runs/elf_items_test", f"{OUT_DIR}/test_report", dirs_exist_ok=True)
 open(f"{OUT_DIR}/test_result.txt", "w").write(

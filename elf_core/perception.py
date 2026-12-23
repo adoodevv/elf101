@@ -20,13 +20,13 @@ def detections(msg, classes=None) -> list[Detection]:
     return out
 
 
-def hand_present(msg, types=("hand",)) -> bool:
+def hand_present(msg, types=("hand",), min_conf: float = 0.0) -> bool:
     """True if any Roi's type matches one of `types` (case-insensitive substring).
-    Confidence is ignored on purpose: mono2d_body_detection leaves it at 0."""
+    Leave min_conf at 0 for mono2d_body_detection, which doesn't fill in confidence."""
     want = [t.lower() for t in types]
     for target in msg.targets:
         for roi in target.rois:
             kind = (roi.type or "").lower()
-            if any(w in kind for w in want):
+            if any(w in kind for w in want) and float(roi.confidence) >= min_conf:
                 return True
     return False
