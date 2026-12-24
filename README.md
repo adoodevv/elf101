@@ -2,7 +2,9 @@
 
 **A robot elf that packs Christmas hampers, with an RDK X5 as its only computer.** Tip sweets and small toys into the tray. Elf-101 finds each one, picks it up and packs it into the hamper that still needs it, until every hamper matches the recipe. It stops when a hand reaches in.
 
-<!-- TODO: video link and a picture -->
+[![Watch the Elf-101 video](docs/images/video_thumbnail.jpg)](https://youtu.be/13fqi3oU7iI)
+
+**[Watch the video](https://youtu.be/13fqi3oU7iI)** (3 min 23 s): how it works, a live hand-stop test and the final run, bloopers included.
 
 Built for the **D-Robotics Robotics Dream Keeper Challenge, Winter 2026** (Fun Robotics) and **Xmas Robots 2026**. The RDK X5 is sponsored by D-Robotics.
 

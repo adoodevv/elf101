@@ -4,9 +4,11 @@
 - **Track:** Fun Robotics
 - **Stage completed:** 3
 - **Repository:** https://github.com/adoodevv/elf101
-- **Demo video:** TODO
-- **Community post:** TODO (final post), [project thread](https://discord.com/channels/1300358874280230994/1572201776180887602)
+- **Demo video:** https://youtu.be/13fqi3oU7iI
+- **Community post:** [final announcement](https://discord.com/channels/1300358874280230994/1572201776180887602/1585655553651245136), [project thread](https://discord.com/channels/1300358874280230994/1572201776180887602)
 - **License:** MIT
+
+[![Watch the Elf-101 video](https://github.com/adoodevv/elf101/raw/main/docs/images/video_thumbnail.jpg)](https://youtu.be/13fqi3oU7iI)
 
 ## Summary
 
