@@ -67,7 +67,7 @@ The first two need redoing if the camera, tray or arm moves. Steps are in [ARM_S
 
 ## Safety
 
-1. **Hand pause.** The gate above is checked before every servo command, 50 times a second. It watches the whole picture, not only the tray, because the arm also swings over the hampers.
+1. **Hand pause.** The gate above is checked before every servo command, 50 times a second. It watches the whole picture, not only the tray, because the arm also swings over the hampers. Our own model needs a higher score for a hand completely inside a hamper (`hand_guard.hamper_px`), where a toy in the shade can look like fingers.
 2. **Limits.** Joint speed is capped at 90°/s (25°/s near the table), the tip has a lowest height just under the table, and targets outside the tray are refused.
 3. **Stopping by hand.** `/elf/pause` stops after the current item. **The emergency stop is pulling out the arm's power adapter: keep the plug within reach.** The arm goes limp and drops, so keep hands from under it.
 

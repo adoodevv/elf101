@@ -35,7 +35,7 @@ The item model was trained on 409 photos taken with the robot's own camera (`not
 | Hands found | 17 photos with a hand in clear view | **17**, lowest score 0.85 |
 | False hands | 183 photos without a hand, 177 of them from a full run | **0**, highest score 0.29 |
 
-The robot uses a limit of 0.5 for hands. A hand that only just shows at the edge of the picture, in the shade of a hamper, was not found (1 photo). The item labels were made with the previous model and checked against the picture, so a few may be wrong. These results are for the model before it was compiled for the BPU.
+The robot uses a limit of 0.5 for hands, and 0.75 for a hand that lies completely inside a hamper. That second limit is there because converting the model to 8 bits for the BPU costs some accuracy: a cat lying in the shade of a hamper scored up to 0.68 as a hand after conversion and at most 0.13 before, over the same recording. Real hands in the test photos score 0.8 or more after conversion. A hand that only just shows at the edge of the picture, in the shade of a hamper, was not found (1 photo). The item labels were made with the previous model and checked against the picture, so a few may be wrong. The table is for the model before conversion.
 
 **Why it was retrained.** The first version had seen no photos of the arm above the hampers and hardly any of filled ones. On the robot it kept taking both for a hand, and the arm stopped for nothing. On the same 177 photos it saw 14 false hands.
 

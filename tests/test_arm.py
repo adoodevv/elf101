@@ -451,3 +451,19 @@ def test_jaws_turn_a_little_beside_a_wall():
         got = p._fit_jaws(x, y, yaw, 88)
         assert got and 0 < abs(got[0] - yaw) <= 25
     assert p._fit_jaws(0.25, 0.0, 52, 88) == (52, 88)                # room all round: no change
+
+
+def test_hand_inside_a_hamper_needs_a_higher_score():
+    from types import SimpleNamespace as N
+    from elf_core import config as C
+    from elf_core.perception import hand_present
+    hg = C.load()["hand_guard"]
+
+    def seen(conf, x, y, w, h):
+        roi = N(type="hand", confidence=conf, rect=N(x_offset=x, y_offset=y, width=w, height=h))
+        return hand_present(N(targets=[N(type="", rois=[roi])]), ("hand",), hg["item_min_conf"], hg["item_min_px"],
+                            hg["hamper_px"], hg["hamper_min_conf"])
+    assert not seen(0.68, 822, 428, 136, 112)     # the cat in the shade, Dec 24
+    assert seen(0.85, 822, 428, 136, 112)         # a hand in the hamper
+    assert seen(0.55, 600, 428, 358, 112)         # a hand reaching past it
+    assert seen(0.55, 400, 200, 100, 100)         # over the tray

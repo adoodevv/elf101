@@ -61,6 +61,8 @@ class ElfNode(Node):
         self.item_hand_conf = hg.get("item_min_conf", 0.3)
         self.hand_types = hg["types"]
         self.item_hand_px = hg.get("item_min_px", 16)
+        self.hamper_px = hg.get("hamper_px", [])
+        self.hamper_conf = hg.get("hamper_min_conf", 0.75)
         self.classes = cfg["items"]["classes"]
 
         os.makedirs(C.repo_path(files["log_dir"]), exist_ok=True)
@@ -128,7 +130,7 @@ class ElfNode(Node):
         with self._det_lock:
             self._dets.append((time.monotonic(), detections(msg, self.classes)))
             del self._dets[:-10]
-        self._hand_report(msg, "item", self.item_hand_conf, self.item_hand_px)
+        self._hand_report(msg, "item", self.item_hand_conf, self.item_hand_px, self.hamper_px)
 
     def _on_image(self, msg):
         self._jpeg = (time.monotonic(), bytes(msg.data))
@@ -136,10 +138,10 @@ class ElfNode(Node):
     def _on_hands(self, msg):
         self._hand_report(msg, "hand", 0.0)
 
-    def _hand_report(self, msg, source: str, min_conf: float, min_px: float = 0.0) -> None:
+    def _hand_report(self, msg, source: str, min_conf: float, min_px: float = 0.0, zones=()) -> None:
         from elf_core.perception import hand_present
         now = time.monotonic()
-        present = hand_present(msg, self.hand_types, min_conf, min_px)
+        present = hand_present(msg, self.hand_types, min_conf, min_px, zones, self.hamper_conf)
         self.gate.update(not present, now, source)
         if present and not self._hand_was_present[source]:
             self._last_hand_seen = now
