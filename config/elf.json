@@ -69,7 +69,7 @@
     "min_conf": 0.6,
     "grasp_height_m": {
       "sweet": 0.001,
-      "cat": 0.012,
+      "cat": 0.004,
       "tree": 0.007
     },
     "open_pct": {
