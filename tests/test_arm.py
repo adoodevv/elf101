@@ -406,3 +406,37 @@ def test_flat_hand_box_on_the_picture_edge_is_ignored():
     assert not hand_present(msg(940, 1), min_conf=0.3, min_px=16)
     assert hand_present(msg(200, 40), min_conf=0.3, min_px=16)
     assert hand_present(msg(940, 1))                       # D-Robotics' model: unfiltered, as before
+
+
+def test_goes_from_hamper_to_next_item_without_folding_to_rest():
+    from elf_core import config as C
+    cfg = C.load()
+    ends, times = [], []
+    for look in (False, True):
+        ac = C.arm_config(cfg)
+        sim, clock = SimBackend(ac.poses["rest"]), [0.0]
+        arm = ElfArm(sim, ac, C.kinematics(cfg), clock=lambda: clock[0],
+                     sleep=lambda s: clock.__setitem__(0, clock[0] + s))
+        sim.object_width_pct = 17.0
+        got = []
+        close, rests = arm.gripper, []
+        arm.gripper = lambda pct, s=0.0: (got.append(sim.read()) if pct == ac.gripper_close_pct else None, close(pct, s))[1]
+        rest = arm.rest
+        arm.rest = lambda: (rests.append(clock[0]), rest())
+        led = Ledger({"sweet": 3}, 3)
+        table = TableModel.load(C.repo_path(cfg["files"]["table"]))
+        pc = C.packer_config(cfg)
+        pc.look_from_hamper = look
+        packer = Packer(led, arm, table, pc, log=lambda *_: None, clock=lambda: clock[0])
+        tray = [Detection("sweet", 0.9, u, v, 38, 38) for v in (110, 220, 330) for u in (370, 470, 570)]
+        while packer.step(tray)["action"] == "packed":
+            x, y = packer.history[-1]["xyz"][:2]
+            tray = [d for d in tray if math.dist(table.to_table(*d.center), (x, y)) > 0.005]
+        assert led.is_complete(2) and not arm.at_hamper
+        assert len(rests) == (1 if look else 9)
+        ends.append(got)
+        times.append(clock[0])
+    for a, b in zip(*ends):                       # the same grasp, wherever the arm came from
+        assert max(abs(a[j] - b[j]) for j in JOINTS) < 1.0
+    print("simulated", times)
+    assert times[1] < 0.9 * times[0]

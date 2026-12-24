@@ -43,7 +43,7 @@ print("Runs:", ", ".join(os.path.basename(f) for f in files), "\n")
 by = defaultdict(list)
 for p in picks:
     by[p["label"]].append(p)
-print("| Item | Attempts | Packed | Success | Missed | Dropped | Other | Average time |")
+print("| Item | Attempts | Packed | Success | Missed | Dropped | Other | Pick to drop |")
 print("|---|---|---|---|---|---|---|---|")
 for label, ps in [*sorted(by.items()), ("**All**", picks)]:
     n = {k: sum(p["result"] == k for p in ps) for k in ("packed", "missed", "dropped")}
@@ -52,7 +52,8 @@ for label, ps in [*sorted(by.items()), ("**All**", picks)]:
         print(f"| {label} | {len(ps)} | {n['packed']} | {100 * n['packed'] / len(ps):.0f} % | {n['missed']} | {n['dropped']} "
               f"| {len(ps) - sum(n.values())} | {st.mean(ok):.1f} s |" if ok else f"| {label} | {len(ps)} | 0 | 0 % | | | | |")
 if run_s:
-    print(f"\nTotal: {int(run_s // 60)} min {run_s % 60:.0f} s, {60 * sum(p['result'] == 'packed' for p in picks) / run_s:.1f} items per minute.")
+    print(f"\nTotal: {int(run_s // 60)} min {run_s % 60:.0f} s, {60 * sum(p['result'] == 'packed' for p in picks) / run_s:.1f} items per minute, "
+          f"{run_s / max(1, len(picks)):.1f} s per attempt.")
 if held:
     print(f"\nHand pause, {len(held)} stops while moving: arm held {st.median(held):.0f} ms (median), {max(held):.0f} ms (worst) after "
           "the detection reached it.")

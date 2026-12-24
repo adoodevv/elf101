@@ -238,16 +238,22 @@ class ElfNode(Node):
         from elf_core.arm import EStopError
         at_rest = False
         while rclpy.ok():
-            if self.gate.estop or not self.running:
+            if self.gate.estop or not (self.running or self.arm.at_hamper):
                 time.sleep(0.1)
                 continue
             try:
+                if not self.running:            # paused while over a hamper: fold to rest first
+                    self.arm.rest()
+                    at_rest = self.at_rest = True
+                    continue
                 if not at_rest:
                     self.status("Moving to rest.")
                     self.arm.rest()
                     at_rest = self.at_rest = True
                 # the arm is out of the camera's view now; wait for a clear, settled frame
-                t0 = time.monotonic() + self.cfg["detector"]["settle_s"]
+                # (at rest, or over a hamper after a drop: see motion.look_from_hamper)
+                settle = 0.1 if self.arm.at_hamper else self.cfg["detector"]["settle_s"]
+                t0 = time.monotonic() + settle
                 warn_at = time.monotonic() + 3.0
                 while not self.gate.may_move(time.monotonic()) or time.monotonic() < t0:
                     if self.gate.estop or not rclpy.ok():
@@ -257,15 +263,15 @@ class ElfNode(Node):
                         warn_at = time.monotonic() + 5.0
                         self.status(self.gate.why_blocked(time.monotonic()))
                     if not self.gate.may_move(time.monotonic()):
-                        t0 = time.monotonic() + self.cfg["detector"]["settle_s"]
+                        t0 = time.monotonic() + settle
                 dets = self.fresh_detections(after=t0)
                 if dets is None:
                     self.status("No detections from the item detector. Is it running?")
                     continue
                 image = self.camera_picture(after=t0) if self.packer.cfg.size_mm else None
                 self.at_rest = False
-                result = self.packer.step(dets, image)     # ends with the arm back at rest
-                self.at_rest = True
+                result = self.packer.step(dets, image)     # ends at rest or over a hamper
+                self.at_rest = not self.arm.at_hamper
                 self.event("cycle", **{k: v for k, v in result.items()},
                            pick=self.packer.history[-1] if result["action"] not in ("idle", "done") else None)
                 self.status(result["message"])

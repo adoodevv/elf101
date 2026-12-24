@@ -44,6 +44,7 @@ def arm_config(cfg: dict) -> ArmConfig:
 def packer_config(cfg: dict) -> PackerConfig:
     it = cfg["items"]
     return PackerConfig(min_conf=it.get("min_conf", 0.6), grasp_height_m=it.get("grasp_height_m", {}),
+                        look_from_hamper=cfg["motion"].get("look_from_hamper", False),
                         open_pct=it.get("open_pct", {}), size_mm=it.get("size_mm", {}),
                         floor_px=cfg.get("tray", {}).get("floor_px", []),
                         jaw_mm_per_pct=cfg["gripper"].get("max_opening_mm", 54) / 100,

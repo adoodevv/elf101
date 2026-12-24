@@ -48,6 +48,9 @@ class PackerConfig:
     fail_radius_m: float = 0.02    # failed picks within this distance count as the same item
     max_fails_per_spot: int = 2
     retry_lower_m: float = 0.003
+    # After a drop, wait over the hamper for the next picture instead of folding to rest. Only
+    # when the arm hides nothing of the tray from the camera at every hamper pose.
+    look_from_hamper: bool = False
 
 
 @dataclass
@@ -159,9 +162,14 @@ class Packer:
         """Someone reached into the tray: give previously failed items another go."""
         self.fails.clear()
 
+    def _home(self) -> None:
+        if self.arm.at_hamper:
+            self.arm.rest()
+
     # ------------------------------------------------------------ one cycle
     def step(self, dets: list[Detection], image=None) -> dict:
         if all(self.ledger.is_complete(h) for h in range(self.ledger.hampers)):
+            self._home()
             return {"action": "done", "message": status_message(self.ledger, [])}
 
         located = self.locate(dets, image)
@@ -170,6 +178,7 @@ class Packer:
         pick = (next_pick(self.ledger, [l.item for l in usable if l.clear], self.cfg.min_conf)
                 or next_pick(self.ledger, [l.item for l in usable], self.cfg.min_conf))
         if pick is None:
+            self._home()
             note = (f"{self.near_wall} item(s) too close to the tray wall: nudge them inwards. "
                     if self.near_wall else "")
             return {"action": "idle", "message": note + status_message(self.ledger, [l.item for l in located])}
@@ -188,7 +197,9 @@ class Packer:
                 result = "packed" if self.arm.place(pick.hamper) else "dropped"
                 if result == "packed":
                     self.ledger.record(pick.hamper, pick.item.label)
-            self.arm.rest()
+            finished = all(self.ledger.is_complete(h) for h in range(self.ledger.hampers))
+            if result != "packed" or finished or not self.cfg.look_from_hamper:
+                self.arm.rest()
         except UnreachableError as e:
             result, ok = "unreachable", False
             self.log(str(e))

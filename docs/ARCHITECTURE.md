@@ -44,7 +44,7 @@ Services on `elf_node` (all `std_srvs/Trigger`): `/elf/start`, `/elf/pause`, `/e
 
 Both models read the same camera frames but finish at different times, so neither waits for the other. Each result is stamped when it arrives, and the motion gate opens only while **both** reports are under 200 ms old and **both** say the workspace is clear. A slow, stalled or crashed model therefore stops the arm, the same as a hand does. The arm moves again after 2 s of clear reports.
 
-Before each pick, `elf_node` waits until the arm is out of view and uses only detections and pictures that arrived after that.
+Every pick is planned from a new picture, so an item that was nudged is seen where it is now. After a drop the arm waits over the hamper, where it hides nothing of the tray, and goes straight from there to the next item (`motion.look_from_hamper`). It folds to rest only after a miss, when paused or when it is finished. `elf_node` uses only detections and pictures that arrived after the arm was out of the way.
 
 ## From a box to a grip
 
@@ -67,8 +67,8 @@ The first two need redoing if the camera, tray or arm moves. Steps are in [ARM_S
 
 ## Safety
 
-1. **Hand pause.** The gate above is checked before every servo command, 50 times a second.
-2. **Limits.** Joint speed is capped at 60°/s (25°/s near the table), the tip has a lowest height just under the table, and targets outside the tray are refused.
+1. **Hand pause.** The gate above is checked before every servo command, 50 times a second. It watches the whole picture, not only the tray, because the arm also swings over the hampers.
+2. **Limits.** Joint speed is capped at 90°/s (25°/s near the table), the tip has a lowest height just under the table, and targets outside the tray are refused.
 3. **Stopping by hand.** `/elf/pause` stops after the current item. **The emergency stop is the switch on the arm's power supply: keep it within reach.** The arm goes limp and drops, so keep hands from under it.
 
 `elf_node` also supports a latching stop button on a GPIO pin. It is **not wired on our robot** (`estop.enabled` is `false`), and the node says so when it starts.

@@ -98,6 +98,7 @@ class ElfArm:
         self.abort = threading.Event()    # set from another thread to cancel the current move
         self._goal: dict | None = None
         self._carry_cache: dict = {}
+        self.at_hamper: str | None = None  # pose name while waiting over a hamper after a drop
 
     # ------------------------------------------------------------ basics
     def read(self) -> dict:
@@ -220,14 +221,14 @@ class ElfArm:
         a = self.kin.fk([q[j] for j in JOINTS])[:3, 0]
         return math.atan2(a[1], a[0])
 
-    def turned(self, xyz, yaw_deg: float) -> tuple[np.ndarray, dict]:
+    def turned(self, xyz, yaw_deg: float, seed: dict | None = None) -> tuple[np.ndarray, dict]:
         """Where to send the arm so that jaws turned to `yaw_deg` close around `xyz` (a point
         from the camera map), plus the joints there. The map was made with the wrist at its
         usual direction; turned away from it, the jaws' middle swings round the wrist's axis.
         tools/jaw_offset.py measures how far."""
         c = self.cfg
         xyz = np.asarray(xyz, float)
-        q = self.solve(xyz, yaw_deg)
+        q = self.solve(xyz, yaw_deg, seed=seed)
         ox, oy = (v / 1000 for v in c.jaw_offset_mm)
         if not (ox or oy):
             return xyz, q
@@ -271,15 +272,19 @@ class ElfArm:
         the jaws for this item (default gripper_open_pct)."""
         c = self.cfg
         hover = np.array([x, y, z + c.hover_m])
+        # straight from a hamper, plan as if from rest, so the same item gives the same grasp
+        seed = dict(c.poses["rest"]) if self.at_hamper and "rest" in c.poses else None
         if yaw_deg is None:
-            hover_q = self.solve(hover, None)
+            hover_q = self.solve(hover, None, seed=seed)
         else:
-            hover, hover_q = self.turned(hover, yaw_deg)
+            hover, hover_q = self.turned(hover, yaw_deg, seed)
         grasp = hover - [0, 0, c.hover_m]
         lift = grasp + [0, 0, c.lift_m]
         down = self.plan_line(hover, grasp, yaw_deg, c.grasp_tilt_deg, seed=hover_q)
         up = self.plan_line(grasp, lift, yaw_deg, seed=down[-1])
 
+        if self.at_hamper:
+            self._leave_hamper(hover)
         self.move_joints({**hover_q, "gripper": c.gripper_open_pct if open_pct is None else open_pct})
         corr = self.settle(hover_q)                       # line up above the item
         self.follow(self.offset(down, corr), c.slow_speed_deg_s)
@@ -309,11 +314,24 @@ class ElfArm:
         if not self.holding():
             return False
         self.gripper(self.cfg.gripper_open_pct, self.cfg.release_settle_s)
+        self.at_hamper = name
         return True
+
+    def _leave_hamper(self, over) -> None:
+        """The way in, backwards: pull back and up from the hamper, then swing round high
+        above the tray to the next item, without folding to rest first."""
+        name, self.at_hamper = self.at_hamper, None
+        up = self._carry_q([over[0], over[1], self.cfg.carry_z], self.cfg.poses.get("rest"))
+        if up is None:
+            return self.rest()
+        up["gripper"] = self.read()["gripper"]
+        self.move_joints({**up, "shoulder_pan": self.cfg.poses[name]["shoulder_pan"]})
+        self.move_joints(up)
 
     def rest(self) -> None:
         """Fold to rest. From anywhere high or away from the tray, go via a point high
         over the tray first so the arm doesn't drag across the hamper walls."""
+        self.at_hamper = None
         here = self.tcp()
         cx, cy = self.cfg.carry_xy
         far = math.hypot(here[0] - cx, here[1] - cy) > 0.06
@@ -323,13 +341,13 @@ class ElfArm:
                 self.move_joints({**over, "gripper": self.read()["gripper"]})
         self.move_pose("rest")
 
-    def _carry_q(self, xyz) -> dict | None:
+    def _carry_q(self, xyz, seed: dict | None = None) -> dict | None:
         """Joints for a high travel point; the gripper may lean, it only has to clear things.
         One quick solve, keeping the wrist roll; the point over the tray is cached."""
         key = tuple(round(v, 3) for v in xyz)
         if key in self._carry_cache:
             return self._carry_cache[key]
-        seed = self._goal or self.read()
+        seed = seed or self._goal or self.read()
         q, ok, _ = self.kin.ik(xyz, None, [seed[j] for j in JOINTS], max_tilt_deg=45.0, lean_first=True)
         out = None
         if ok:
