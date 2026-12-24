@@ -128,8 +128,11 @@ class Packer:
             if all(fits(a, open_pct) for a in range(0, 180, 15)):
                 return None, open_pct                    # clear all round: any direction
             return next(((a, open_pct) for a in (0, 90, 45, 135) if fits(a, open_pct)), None)
-        return next(((yaw, p) for p in sorted({open_pct, min(open_pct, 78), min(open_pct, 70)}, reverse=True)
-                     if fits(yaw, p)), None)
+        # near a wall, turn the jaws a little off the short side or open them less, whichever
+        # changes the grip least; a toy turns itself straight as the jaws close
+        ways = [(abs(turn) + 0.5 * (open_pct - p), yaw + turn, p)
+                for turn in range(-30, 31, 5) for p in {open_pct, min(open_pct, 78), min(open_pct, 70)}]
+        return next(((y, p) for _, y, p in sorted(ways) if fits(y, p)), None)
 
     def _outline(self, d: Detection, image):
         cu, cv = d.center

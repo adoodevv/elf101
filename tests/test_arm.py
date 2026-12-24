@@ -440,3 +440,14 @@ def test_goes_from_hamper_to_next_item_without_folding_to_rest():
         assert max(abs(a[j] - b[j]) for j in JOINTS) < 1.0
     print("simulated", times)
     assert times[1] < 0.9 * times[0]
+
+
+def test_jaws_turn_a_little_beside_a_wall():
+    from elf_core import config as C
+    cfg = C.load()
+    p = Packer(Ledger({"cat": 1}, 3), None, TableModel.load(C.repo_path(cfg["files"]["table"])), C.packer_config(cfg),
+               log=lambda *_: None)
+    for x, y, yaw in ((0.263, 0.064, 52), (0.245, -0.070, 27)):      # left behind on Dec 24
+        got = p._fit_jaws(x, y, yaw, 88)
+        assert got and 0 < abs(got[0] - yaw) <= 25
+    assert p._fit_jaws(0.25, 0.0, 52, 88) == (52, 88)                # room all round: no change
