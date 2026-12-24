@@ -69,7 +69,7 @@ The first two need redoing if the camera, tray or arm moves. Steps are in [ARM_S
 
 1. **Hand pause.** The gate above is checked before every servo command, 50 times a second. It watches the whole picture, not only the tray, because the arm also swings over the hampers.
 2. **Limits.** Joint speed is capped at 90°/s (25°/s near the table), the tip has a lowest height just under the table, and targets outside the tray are refused.
-3. **Stopping by hand.** `/elf/pause` stops after the current item. **The emergency stop is the switch on the arm's power supply: keep it within reach.** The arm goes limp and drops, so keep hands from under it.
+3. **Stopping by hand.** `/elf/pause` stops after the current item. **The emergency stop is pulling out the arm's power adapter: keep the plug within reach.** The arm goes limp and drops, so keep hands from under it.
 
 `elf_node` also supports a latching stop button on a GPIO pin. It is **not wired on our robot** (`estop.enabled` is `false`), and the node says so when it starts.
 

@@ -116,7 +116,7 @@ laptop (they're in `config/elf.json`), or teach them again on the board with
 **Stop button (optional, not wired on our robot: `estop.enabled` is `false`):** momentary button from pin 37 to GND (pin 39), 10 kΩ from pin 37 to
 3.3 V (pin 1); `pressed_level: 0`. A normally-closed button with `pressed_level: 1`
 also stops the arm if a wire comes loose. This is a software stop (next 20 ms tick); a
-switch in the servo power line is the no-software backup.
+power adapter you can pull out is the no-software backup.
 
 ## 3. Camera calibration (fixed table height)
 

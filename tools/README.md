@@ -1,6 +1,6 @@
 # Dataset and model workflow
 
-1. **Capture** photos on the board with `python3 tools/capture_rdk.py --out data/NAME`, with the camera already in its final place. Change the layout and lighting each time, turn the toys every way, and include hands reaching in. We used 201 photos.
+1. **Capture** photos on the board with `python3 tools/capture_rdk.py --out data/NAME`, with the camera already in its final place. Change the layout and lighting each time, turn the toys every way, and include hands reaching in. Include the arm in every position it works in and hampers from empty to full: a model that hasn't seen them takes them for hands. Keep one whole session apart for testing (in the zip's `test/` folder). We used 409 photos, and 136 more for testing.
 2. **Label** in YOLO format, classes in this order: `sweet, cat, tree, hand`.
 3. **Train** YOLO11n in Colab with `notebooks/train_item_detector.ipynb` (free T4 GPU). It also tests the model and exports the ONNX.
 4. **Mask and compile** for the BPU: see [models/README.md](../models/README.md).

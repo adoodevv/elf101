@@ -98,7 +98,7 @@
     ],
     "max_age_s": 0.2,
     "resume_s": 2.0,
-    "item_min_conf": 0.6,
+    "item_min_conf": 0.5,
     "item_min_px": 16
   },
   "estop": {

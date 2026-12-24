@@ -23,15 +23,16 @@ Runs top to bottom on **Google Colab with a GPU** (Runtime → Change runtime ty
 Class order matters: **sweet = 0, cat = 1, tree = 2, hand = 3** (same as `models/elf_items_toys.list`)."""),
 md("## 0. Settings"),
 code("""# Where your labelled dataset zip is (upload it to Drive first)
-DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_toys_yolo.zip"
+DATASET_ZIP = "/content/drive/MyDrive/elf101/elf_items_final_yolo.zip"
 OUT_DIR     = "/content/drive/MyDrive/elf101/model"     # results are copied here
 
 CLASSES   = ["sweet", "cat", "tree", "hand"]
-NAME      = "elf_items_toys"   # file name of the exported model
+NAME      = "elf_items_final"   # file name of the exported model
 COMPILE   = False   # True = also compile the .bin here (downloads several GB first)
 TEST_FRACTION, VAL_FRACTION = 0.2, 0.15   # of all images; ~100 photos -> ~20 test, ~15 val
-MODEL     = "yolo11n.pt"
-EPOCHS, IMGSZ, BATCH = 150, 640, 16
+# Carry on from the last model when Drive has it: quicker than starting from stock YOLO
+MODEL     = "/content/drive/MyDrive/elf101/model/elf_items_toys.pt"
+EPOCHS, IMGSZ, BATCH = 80, 640, 16
 MIN_CONF  = 0.6        # the same threshold elf_node uses (config/elf.json items.min_conf)
 SEED      = 101
 # The tray in the image (x0, y0, x1, y1 as fractions). The packer only picks from the tray, so
@@ -83,7 +84,11 @@ for img in RAW.rglob("*"):
 print(len(pairs), "labelled images")"""),
 code("""random.seed(SEED)
 random.shuffle(pairs)
-n_test = max(1, round(len(pairs) * TEST_FRACTION)); n_val = max(1, round(len(pairs) * VAL_FRACTION))
+# Photos in a test/ folder come from sessions the model never trains on. Test on those: random
+# test photos have near-twins among the training ones, which makes any model look good.
+held = [p for p in pairs if "test" in p[0].relative_to(RAW).parts]
+pairs = held + [p for p in pairs if p not in held]
+n_test = len(held) or max(1, round(len(pairs) * TEST_FRACTION)); n_val = max(1, round(len(pairs) * VAL_FRACTION))
 splits = {"test": pairs[:n_test], "val": pairs[n_test:n_test + n_val], "train": pairs[n_test + n_val:]}
 counts = {s: {c: 0 for c in CLASSES} for s in splits}
 for split, items in splits.items():
@@ -104,8 +109,9 @@ import cv2
 TURN, turned = {CLASSES.index(c) for c in ("hand", "cat", "tree")}, 0
 for lab in sorted((DS / "labels" / "train").glob("*.txt")):
     rows = [list(map(float, l.split())) for l in open(lab) if l.strip()]
-    if not any(int(r[0]) in TURN for r in rows):
-        continue
+    seen = {int(r[0]) for r in rows}
+    if not seen & TURN or (CLASSES.index("hand") not in seen and random.random() > 0.25):
+        continue                     # every hand photo, and a quarter of the rest
     img = cv2.imread(str(next((DS / "images" / "train").glob(lab.stem + ".*"))))
     for tag, code_, f in (("cw", cv2.ROTATE_90_CLOCKWISE, lambda x, y: (1 - y, x)),
                           ("ccw", cv2.ROTATE_90_COUNTERCLOCKWISE, lambda x, y: (y, 1 - x))):
@@ -125,8 +131,9 @@ md("""## 2. Train
 The camera looks straight down, so vertical flips are as realistic as horizontal ones.
 Everything else is Ultralytics' default augmentation."""),
 code("""from ultralytics import YOLO
-model = YOLO(MODEL)
-model.train(data=str(DS / "data.yaml"), epochs=EPOCHS, imgsz=IMGSZ, batch=BATCH, patience=30,
+model = YOLO(MODEL if os.path.exists(MODEL) else "yolo11n.pt")
+print("starting from", MODEL if os.path.exists(MODEL) else "stock yolo11n.pt")
+model.train(data=str(DS / "data.yaml"), epochs=EPOCHS, imgsz=IMGSZ, batch=BATCH, patience=20, cache=True,
             flipud=0.5, fliplr=0.5, seed=SEED, project="/content/runs", name="elf_items", exist_ok=True)
 BEST = "/content/runs/elf_items/weights/best.pt"
 print(BEST)"""),
@@ -146,6 +153,7 @@ def iou(a, b):
     inter = max(0, x2 - x1) * max(0, y2 - y1)
     return inter / ((a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - inter + 1e-9)
 
+false_hands = []
 found = total = wrong_class = extra = tray_found = tray_total = 0
 per_class = {c: [0, 0] for c in CLASSES}
 for img in sorted((DS / "images" / "test").iterdir()):
@@ -157,6 +165,8 @@ for img in sorted((DS / "images" / "test").iterdir()):
         if len(p) == 5:
             c, cx, cy, bw, bh = int(p[0]), *map(float, p[1:])
             gts.append((c, [(cx-bw/2)*w, (cy-bh/2)*h, (cx+bw/2)*w, (cy+bh/2)*h]))
+    if CLASSES.index("hand") in r.boxes.cls.int().tolist() and not any(g[0] == CLASSES.index("hand") for g in gts):
+        false_hands.append(img.name)
     dets = [(int(c), b.tolist()) for c, b in zip(r.boxes.cls, r.boxes.xyxy)]
     used = set()
     for c, g in gts:
@@ -182,6 +192,7 @@ tray_rate = tray_found / max(tray_total, 1)
 print(f"in the tray:     {tray_found}/{tray_total} = {tray_rate:.1%}  (this is what the arm picks from)")
 print(f"found and named: {found}/{total} = {rate:.1%}  (target >= 90%)  -> {'PASS' if rate >= 0.9 else 'BELOW TARGET'}")
 print(f"wrong class: {wrong_class}   boxes on nothing: {extra}")
+print(f"photos without a hand where it saw one: {len(false_hands)}  {false_hands[:8]}  (must be 0)")
 for c, (f, t) in per_class.items():
     print(f"  {c:8s} {f}/{t}")"""),
 md("""If a class is below target: add photos of it in the poses it fails in (look at

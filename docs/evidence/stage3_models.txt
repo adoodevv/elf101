@@ -1,0 +1,92 @@
+Elf-101 on the RDK X5, Dec 24 2026. Both models on the BPU.
+
+##### hrt_model_exec perf
+hand model: /opt/tros/humble/lib/mono2d_body_detection/config/multitask_body_head_face_hand_kps_960x544.hbm
+=== ALONE, 1 thread(s): models/elf_items_toys_bayese_640x640_nv12.bin
+  Thread number is: 1
+  Frame count   is: 500
+  Average    latency    is: 12.845769 ms
+  Frame      rate       is: 77.664872 FPS
+=== ALONE, 2 thread(s): models/elf_items_toys_bayese_640x640_nv12.bin
+  Thread number is: 2
+  Frame count   is: 500
+  Average    latency    is: 12.390843 ms
+  Frame      rate       is: 160.924608 FPS
+=== ALONE, 1 thread(s): /opt/tros/humble/lib/mono2d_body_detection/config/multitask_body_head_face_hand_kps_960x544.hbm
+  Thread number is: 1
+  Frame count   is: 500
+  Average    latency    is: 13.989341 ms
+  Frame      rate       is: 71.353365 FPS
+=== ALONE, 2 thread(s): /opt/tros/humble/lib/mono2d_body_detection/config/multitask_body_head_face_hand_kps_960x544.hbm
+  Thread number is: 2
+  Frame count   is: 500
+  Average    latency    is: 15.777799 ms
+  Frame      rate       is: 126.506343 FPS
+=== BOTH TOGETHER, 1 thread each
+  Thread number is: 1
+  Frame count   is: 1500
+  Average    latency    is: 12.925881 ms
+  Frame      rate       is: 77.176930 FPS
+  Thread number is: 1
+  Frame count   is: 1500
+  Average    latency    is: 16.289917 ms
+  Frame      rate       is: 61.269672 FPS
+
+##### live: camera, both models, web view (node logs)
+[mono2d_body_detection-5]  model_file_name_: /opt/tros/humble/lib/mono2d_body_detection/config/multitask_body_head_face_hand_kps_960x544.hbm
+[example-4] [WARN] [1798109430.741856337] [item_detector]: model_file_name_: /home/sunrise/elf101/models/elf_items_toys_bayese_640x640_nv12.bin, task_num: 2
+[example-4] [BPU_PLAT]BPU Platform Version(1.3.6)! soc info(x5)
+[example-4] [HBRT] set log level as 0. version = 3.15.55.0
+[example-4] [DNN] Runtime version = 1.24.5_(3.15.55 HBRT)
+[mono2d_body_detection-5] [BPU_PLAT]BPU Platform Version(1.3.6)! soc info(x5)
+[mono2d_body_detection-5] [HBRT] set log level as 0. version = 3.15.55.0
+[mono2d_body_detection-5] [DNN] Runtime version = 1.24.5_(3.15.55 HBRT)
+[mono2d_body_detection-5] [WARN] [1798109431.000937524] [mono2d_body_det]: Get model name: multitask_body_head_face_hand_kps_960x544 from load model.
+[example-4] [WARN] [1798109431.069927373] [item_detector]: Get model name: elf_items_toys_bayese_640x640_nv12 from load model.
+[mono2d_body_detection-5] [WARN] [1798109434.296747048] [hand_detector]: input fps: 31.07, out fps: 30.86, infer time ms: 18, post process time ms: 0
+[example-4] [WARN] [1798109434.301261538] [item_detector]: Sub img fps: 31.10, Smart fps: 30.86, recved img time delay ms: 41, pre process time ms: 8, infer time ms: 16, post process time ms: 3, pipeline time ms: 71
+[example-4] [WARN] [1798109435.309309118] [item_detector]: Sub img fps: 30.75, Smart fps: 30.72, recved img time delay ms: 34, pre process time ms: 3, infer time ms: 18, post process time ms: 2, pipeline time ms: 59
+[example-4] [WARN] [1798109436.333674272] [item_detector]: Sub img fps: 30.27, Smart fps: 30.27, recved img time delay ms: 37, pre process time ms: 4, infer time ms: 17, post process time ms: 2, pipeline time ms: 62
+[example-4] [WARN] [1798109437.342714738] [item_detector]: Sub img fps: 30.57, Smart fps: 30.72, recved img time delay ms: 31, pre process time ms: 4, infer time ms: 13, post process time ms: 2, pipeline time ms: 51
+[example-4] [WARN] [1798109438.373050557] [item_detector]: Sub img fps: 30.24, Smart fps: 30.10, recved img time delay ms: 35, pre process time ms: 6, infer time ms: 17, post process time ms: 2, pipeline time ms: 62
+[mono2d_body_detection-5] [WARN] [1798109439.392431554] [hand_detector]: input fps: 30.30, out fps: 30.30, infer time ms: 18, post process time ms: 0
+[example-4] [WARN] [1798109439.395977171] [item_detector]: Sub img fps: 30.33, Smart fps: 30.33, recved img time delay ms: 39, pre process time ms: 4, infer time ms: 18, post process time ms: 2, pipeline time ms: 64
+[example-4] [WARN] [1798109440.411995785] [item_detector]: Sub img fps: 30.51, Smart fps: 30.51, recved img time delay ms: 34, pre process time ms: 4, infer time ms: 17, post process time ms: 1, pipeline time ms: 59
+[example-4] [WARN] [1798109441.426930722] [item_detector]: Sub img fps: 30.33, Smart fps: 30.54, recved img time delay ms: 32, pre process time ms: 8, infer time ms: 10, post process time ms: 1, pipeline time ms: 54
+[example-4] [WARN] [1798109442.428810382] [item_detector]: Sub img fps: 30.33, Smart fps: 29.97, recved img time delay ms: 40, pre process time ms: 8, infer time ms: 17, post process time ms: 2, pipeline time ms: 69
+[example-4] [WARN] [1798109443.441836169] [item_detector]: Sub img fps: 30.36, Smart fps: 30.60, recved img time delay ms: 33, pre process time ms: 9, infer time ms: 16, post process time ms: 2, pipeline time ms: 62
+[example-4] [WARN] [1798109444.462655715] [item_detector]: Sub img fps: 30.60, Smart fps: 30.39, recved img time delay ms: 36, pre process time ms: 5, infer time ms: 16, post process time ms: 2, pipeline time ms: 62
+[mono2d_body_detection-5] [WARN] [1798109444.485470786] [hand_detector]: input fps: 30.30, out fps: 30.36, infer time ms: 15, post process time ms: 0
+
+##### board while that ran
+Thu Dec 24 10:51:52 AM GMT 2026
+=====================1=====================
+temperature-->
+	DDR      : 60.6 (C)
+59363
+	BPU      : 59.6 (C)
+	CPU      : 59.5 (C)
+cpu frequency-->
+	      min(M)	cur(M)	max(M)
+	cpu0: 300	1200	1500
+	cpu1: 300	1500	1500
+	cpu2: 300	1200	1500
+	cpu3: 300	1500	1500
+	cpu4: 300	1500	1500
+	cpu5: 300	1200	1500
+	cpu6: 300	1200	1500
+	cpu7: 300	1500	1500
+bpu status information---->
+	      min(M)	cur(M)	max(M)	ratio
+	bpu0: 500	1000	1000	29
+ddr frequency information---->
+	      min(M)	cur(M)	max(M)
+	ddr:  266	4266	4266
+GPU gc8000 frequency information---->
+	      min(M)	cur(M)	max(M)
+	gc8000:  200	1000	1000
+ 323121 sunrise   20   0 2164884  76032  49620 S  44.4   2.4   1:15.64 example
+ 323123 sunrise   20   0 1875832  77124  49480 S  33.3   2.5   0:58.68 mono2d_body_det
+ 323117 sunrise   20   0 1038952  28012  20348 S  11.1   0.9   0:11.41 hobot_codec_rep
+ 323115 sunrise   20   0  977004  66364  44704 S   5.6   2.1   0:06.59 mipi_cam
+ 323119 sunrise   20   0  967068  67804  47732 S   5.6   2.2   0:10.80 websocket

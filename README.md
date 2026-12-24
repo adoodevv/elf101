@@ -9,7 +9,7 @@ Built for the **D-Robotics Robotics Dream Keeper Challenge, Winter 2026** (Fun R
 - **Two AI models at once on the BPU,** both at 30 FPS: our own YOLO11n for the items and hands, and D-Robotics' hand model.
 - **No depth camera, no cloud, no laptop.** One camera above the tray is enough.
 - **It calibrates itself:** the arm sets a cube down, looks at where it landed, and works out its own errors.
-- **Results:** TODO of 20 picks, and 9 of 9 in the first full run. All the numbers are in [BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Results:** 20 of 21 picks (95 %) with cubes, cats and trees, and about 13 s per item in the latest run. All the numbers are in [BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Hardware
 
@@ -18,7 +18,7 @@ Built for the **D-Robotics Robotics Dream Keeper Challenge, Winter 2026** (Fun R
 | D-Robotics RDK X5, 4 GB | with a heatsink and fan (it reached 91 °C without them) |
 | RDK X5 camera module | about 45 cm above the tray, looking straight down |
 | SO-101 follower arm | Feetech STS3215 servos, ElRobot (NormaCore) parallel gripper |
-| Arm power supply with a switch | **this is the emergency stop: keep it within reach** |
+| Arm power adapter | **pulling it out is the emergency stop: keep the plug within reach** |
 | White tray, 3 small boxes | taped down |
 | Milo cubes, 3D-printed cats and trees | `cad/toy_cat.stl`, `cad/toy_tree.stl` |
 
@@ -63,7 +63,7 @@ ros2 topic echo /elf/status                                # what it is doing an
 | Pause it | Reach over the tray. It carries on 2 s after your hand leaves |
 | Stop after this item | `ros2 service call /elf/pause std_srvs/srv/Trigger` |
 | Shut down | `Ctrl+C` in the launch terminal. The arm folds to rest, then goes limp |
-| **Emergency** | **Switch off the arm's power. It drops, so keep hands from under it** |
+| **Emergency** | **Pull out the arm's power adapter. The arm drops, so keep hands from under it** |
 
 ## Recover
 

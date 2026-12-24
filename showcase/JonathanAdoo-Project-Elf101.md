@@ -14,7 +14,7 @@ Elf-101 turns a low-cost SO-101 robot arm into a Christmas hamper packing helper
 
 Most detection demos end at boxes on a screen. Here every detection has to end in a correct placement on a real table that people share with the robot. Two models run on the BPU at once: a YOLO11n trained on the actual items and hands, and D-Robotics' hand model. The arm moves only while both report a clear workspace.
 
-One camera is enough, without a depth sensor. The arm calibrates itself by setting a cube down and looking at where it landed. In the first full run it packed 9 of 9 cubes in 3 min 6 s. In the 20-pick test with cubes and toys it packed TODO of 20.
+One camera is enough, without a depth sensor. The arm calibrates itself by setting a cube down and looking at where it landed. In the first full run it packed 9 of 9 cubes in 3 min 6 s. With cubes and toys together, 20 of 21 picks succeeded (95 %), and the latest run took about 13 s per item.
 
 I teach robotics at Mikrobot Academy, and Elf-101 is meant to be rebuilt by a school: an open-source arm, one board, and no cloud or GPU laptop needed to run it.
 
@@ -24,7 +24,7 @@ I teach robotics at Mikrobot Academy, and Elf-101 is meant to be rebuilt by a sc
 - **AI models and runtime:** our YOLO11n (sweet, cat, tree, hand), compiled with the RDK Model Zoo toolchain and run by `dnn_node_example`; D-Robotics' `mono2d_body_detection` for hands. Both on the BPU.
 - **Sensors and actuators:** RDK X5 camera module (MIPI CSI) above the tray; SO-101 arm with the ElRobot parallel gripper, driven through LeRobot
 - **ROS 2 design:** `mipi_cam`, `dnn_node_example` and `mono2d_body_detection` from D-Robotics, plus our `elf_node` for the ledger, planner, motion gate and arm
-- **BPU evidence and performance:** TODO FPS for both models running together; each alone, CPU, BPU and temperature are in the [benchmarks](https://github.com/adoodevv/elf101/blob/main/docs/BENCHMARKS.md)
+- **BPU evidence and performance:** both models at 30 FPS together, with the BPU 29 % busy; each alone, CPU and temperature are in the [benchmarks](https://github.com/adoodevv/elf101/blob/main/docs/BENCHMARKS.md)
 - **Picking toys that lie any way round:** the toy's outline inside its box shows its direction, and the jaws turn to close across it
 - **Self-calibration:** the arm measures its own camera map, wrist zero and jaw offset
 
@@ -68,7 +68,7 @@ The board arrived on Dec 14 and was brought up the next day.
 
 ## Known Limitations and Safety
 
-- **The emergency stop is the switch on the arm's power supply.** The stop button planned in Stage 2 was not built. The arm drops when power is cut, so hands stay from under it.
+- **The emergency stop is pulling out the arm's power adapter.** The stop button planned in Stage 2 was not built. The arm drops when power is cut, so hands stay from under it.
 - The hand pause is an aid on a small, slow arm, not a certified safety system. Stale or missing data from either model also stops the arm.
 - Items may touch but not lie on top of each other, and those against a tray wall may need a nudge.
 - Moving the camera, tray or arm means calibrating again.
