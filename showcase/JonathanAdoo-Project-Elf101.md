@@ -14,7 +14,7 @@ Elf-101 turns a low-cost SO-101 robot arm into a Christmas hamper packing helper
 
 Most detection demos end at boxes on a screen. Here every detection has to end in a correct placement on a real table that people share with the robot. Two models run on the BPU at once: a YOLO11n trained on the actual items and hands, and D-Robotics' hand model. The arm moves only while both report a clear workspace.
 
-One camera is enough, without a depth sensor. The arm calibrates itself by setting a cube down and looking at where it landed. In the first full run it packed 9 of 9 cubes in 3 min 6 s. With cubes and toys together, 20 of 21 picks succeeded (95 %), and the latest run took about 13 s per item.
+One camera is enough, without a depth sensor. The arm calibrates itself by setting a cube down and looking at where it landed. In its final run it packed 9 of 9 items in 2 minutes, and across that day 56 of 58 picks succeeded (97 %). It stopped each of the 3 times a hand reached in.
 
 I teach robotics at Mikrobot Academy, and Elf-101 is meant to be rebuilt by a school: an open-source arm, one board, and no cloud or GPU laptop needed to run it.
 

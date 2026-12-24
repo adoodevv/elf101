@@ -9,7 +9,7 @@ Built for the **D-Robotics Robotics Dream Keeper Challenge, Winter 2026** (Fun R
 - **Two AI models at once on the BPU,** both at 30 FPS: our own YOLO11n for the items and hands, and D-Robotics' hand model.
 - **No depth camera, no cloud, no laptop.** One camera above the tray is enough.
 - **It calibrates itself:** the arm sets a cube down, looks at where it landed, and works out its own errors.
-- **Results:** 20 of 21 picks (95 %) with cubes, cats and trees, and about 13 s per item in the latest run. All the numbers are in [BENCHMARKS.md](docs/BENCHMARKS.md).
+- **Results:** the final run packed 9 of 9 in 2 minutes, and 56 of 58 picks (97 %) worked across the day. All the numbers are in [BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Hardware
 

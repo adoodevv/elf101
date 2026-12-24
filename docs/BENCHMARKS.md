@@ -41,31 +41,35 @@ The robot uses a limit of 0.5 for hands, and 0.75 for a hand that lies completel
 
 ## Picking and packing
 
-Dec 24, real arm, two runs with 12 items each (6 cubes, 3 cats, 3 trees), laid out by hand:
+**Final run, Dec 24: 9 of 9 packed, no misses, in 2 min 1 s** (13.4 s per item), with the hand pause on. 3 cubes, 3 cats and 3 trees into 3 hampers.
+
+All 8 runs of Dec 24 after the grip height for cats was corrected, with every attempt counted:
 
 | Item | Attempts | Packed | Success |
 |---|---|---|---|
-| Milo cubes | 12 | 11 | 92 % |
-| Cats | 5 | 5 | 100 % |
-| Trees | 4 | 4 | 100 % |
-| **All** | **21** | **20** | **95 %** |
+| Milo cubes | 33 | 31 | 94 % |
+| Cats | 14 | 14 | 100 % |
+| Trees | 11 | 11 | 100 % |
+| **All** | **58** | **56** | **97 %** |
 
-The one miss was picked up on the second try. Four more items, two in each run, lay too close to the tray wall for the jaws: the robot didn't try them, and asked for them to be nudged inwards. The first run took 21.2 s per attempt. After its reach calculation was made 12 times faster, the second took **13.0 s**.
+Both missed cubes were tried again. Not counted: items too close to the tray wall for the jaws. The robot leaves those and asks for them to be nudged inwards. That happened to 2 of 12 items in each of two runs.
 
-Our own model's hand detection was switched off for these two runs, because the version before retraining still took the arm for a hand.
+What made it faster, seconds per attempt: 21.2 before the reach calculation was made 12 times faster, 13.0 after, on trays of 12 items. Going straight from a hamper to the next item, instead of folding to rest first, had already saved a few seconds per item.
 
-First full run, Dec 22, cubes only: **9 of 9 packed, no misses**, 3 min 6 s, 20.2 s per cube.
+First full run, Dec 22, cubes only: 9 of 9 in 3 min 6 s, 20.2 s per cube.
 
 ## Hand pause
 
+In the last two runs, with the software and model in this repository:
+
 | | Result | Target |
 |---|---|---|
-| Camera to detection message | 67 ms median, 98 ms worst (195 detections) | |
-| Detection message to arm held | 13 ms median, 170 ms worst (6 stops) | |
-| Together, worst case | 268 ms | under 300 ms |
-| Stops when a hand reaches in | TODO of TODO | |
+| Stops when a hand reached in while the arm was moving | **3 of 3**, and it carried on by itself each time | |
+| Camera to detection message | 64 ms or less (median per run), 80 ms worst | |
+| Detection message to arm held | 8 ms or less (median per run), 19 ms worst, 8 stops | |
+| Together, worst case | 99 ms | under 300 ms |
 
-The timings are from the run logs of Dec 22. That day D-Robotics' hand model, looking straight down, often saw a hand for only a frame at a time, and the arm carried on. Since Dec 23 our own model knows hands too, and both must report a clear workspace.
+The other 5 stops had no hand: the item model flickered for a few frames, and the arm paused for about 2 s and carried on. The arm travels at up to 0.47 m/s, so it can move about 5 cm in 99 ms.
 
 ## Against the targets set before building
 
@@ -73,8 +77,8 @@ The timings are from the run logs of Dec 22. That day D-Robotics' hand model, lo
 |---|---|
 | Item detection at 15 FPS or more with both models running | 30.4 FPS |
 | 90 % of items found and named | 99.2 % |
-| 80 % successful picks over 20 | 95 % (20 of 21) |
-| Arm still within 300 ms of a hand entering | 268 ms worst case |
+| 80 % successful picks over 20 | 97 % (56 of 58) |
+| Arm still within 300 ms of a hand entering | 99 ms worst case |
 | Stop button within 200 ms | Not built: pulling out the arm's power adapter is the emergency stop |
 
 ## Repeat it
