@@ -105,7 +105,7 @@ scp laptop:~/.cache/huggingface/lerobot/calibration/robots/so*_follower/my_follo
 git clone https://github.com/adoodevv/elf101.git ~/elf101
 cd ~/elf101 && source /opt/tros/humble/setup.bash
 colcon build --packages-select elf101_ros && source install/setup.bash
-cp <from Drive>/elf_items_bayese_640x640_nv12.bin models/
+# models/elf_items_toys_bayese_640x640_nv12.bin comes with the repository
 ```
 
 Check the port with `lerobot-find-port` (official guide) and update `arm.port` in
@@ -113,12 +113,29 @@ Check the port with `lerobot-find-port` (official guide) and update `arm.port` i
 laptop (they're in `config/elf.json`), or teach them again on the board with
 `python3 tools/arm_check.py`.
 
-**Stop button:** momentary button from pin 37 to GND (pin 39), 10 kΩ from pin 37 to
+**Stop button (optional, not wired on our robot: `estop.enabled` is `false`):** momentary button from pin 37 to GND (pin 39), 10 kΩ from pin 37 to
 3.3 V (pin 1); `pressed_level: 0`. A normally-closed button with `pressed_level: 1`
 also stops the arm if a wire comes loose. This is a software stop (next 20 ms tick); a
 switch in the servo power line is the no-software backup.
 
 ## 3. Camera calibration (fixed table height)
+
+The arm calibrates the camera itself. Tape down the tray, then:
+
+```bash
+ros2 launch elf101_ros elf101.launch.py packing:=false     # terminal 1: camera + both detectors
+python3 tools/auto_calibrate.py                             # terminal 2, tray and hampers empty
+python3 tools/jaw_offset.py                                 # then the jaw offset and wrist zero
+```
+
+Both ask for one Milo cube between the open jaws, then set it down and look at it by themselves:
+at 9 spots for the camera map (`config/table_calib.json`, aim for under 3 mm RMS), and on one spot
+with the wrist turned six ways for the jaws (`arm.jaw_*` and `arm.map_shift_*` in
+`config/elf.json`). There is **no hand guard** in these tools. Redo both if the camera, tray or
+arm moves. `tray.floor_px` in `config/elf.json` holds the corners of the tray floor in camera
+pixels: read them off a photo again if the tray or camera moves.
+
+### By hand instead
 
 ```bash
 ros2 launch elf101_ros elf101.launch.py packing:=false     # camera + both detectors
@@ -152,16 +169,17 @@ from what's in the tray) for the live counts page.
 ### Safety behaviour
 
 - Before every servo command the gate is checked. A hand in the image, or hand-detector
-  data older than 200 ms, holds the arm where it is; it carries on 1 s after the
-  workspace is clear.
-- The stop button aborts the current move and latches until `/elf/reset_stop`.
+  data older than 200 ms, holds the arm where it is; it carries on 2 s after the
+  workspace is clear. Both hand models must report it clear.
+- The stop button, if one is wired, aborts the current move and latches until `/elf/reset_stop`.
 - LeRobot's own clamp (`max_relative_target`, 20° per command) backs up the smooth moves.
 - On shutdown the arm goes to `rest` and releases torque; if it can't get there safely it
   keeps torque on so it doesn't drop.
 
 ## 5. Measuring the proposal's numbers
 
-Each run writes `logs/run-<time>.jsonl`:
+Each run writes `logs/run-<time>.jsonl`. `python3 tools/report.py` turns the newest one into the
+tables in [BENCHMARKS.md](BENCHMARKS.md). The entries:
 
 - `hand_in` → `arm_paused`: `ms_after_hand_msg` is the time from the hand detection
   arriving to the arm holding still (add the camera + model delay, from `image_stamp`,

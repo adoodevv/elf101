@@ -1,57 +1,103 @@
 # Elf-101
 
-**A Christmas hamper packing helper: an SO-101 arm with an RDK X5 as its brain.** Volunteers pour donated items into a tray; Elf-101 identifies each one, packs it into the hamper that still needs it, and keeps a live count so every family's hamper matches the recipe. It pauses whenever a hand enters its workspace, so people can keep working beside it.
+**A robot elf that packs Christmas hampers, with an RDK X5 as its only computer.** Tip sweets and small toys into the tray. Elf-101 finds each one, picks it up and packs it into the hamper that still needs it, until every hamper matches the recipe. It stops when a hand reaches in.
 
-Built for **Xmas Robots 2026** and the **Robotics Dream Keeper Challenge, Winter 2026** by D-Robotics. The RDK X5 board is sponsored by D-Robotics.
+<!-- TODO: video link and a picture -->
 
-> Status: **Stage 1 done (Dec 15), Stage 3 in progress.** The board arrived on Dec 14 and runs RDK OS 3.5.0 with the camera and YOLO on the BPU ([Stage 1 evidence](docs/evidence/)). Deadline: Dec 23. Progress is tracked in [ROADMAP.md](ROADMAP.md).
+Built for the **D-Robotics Robotics Dream Keeper Challenge, Winter 2026** (Fun Robotics) and **Xmas Robots 2026**. The RDK X5 is sponsored by D-Robotics.
 
-## How RDK is used
+- **Two AI models at once on the BPU,** both at 30 FPS: our own YOLO11n for the items and hands, and D-Robotics' hand model.
+- **No depth camera, no cloud, no laptop.** One camera above the tray is enough.
+- **It calibrates itself:** the arm sets a cube down, looks at where it landed, and works out its own errors.
+- **Results:** TODO of 20 picks, and 9 of 9 in the first full run. All the numbers are in [BENCHMARKS.md](docs/BENCHMARKS.md).
 
-| RDK X5 capability | What Elf-101 uses it for |
+## Hardware
+
+| Part | Notes |
 |---|---|
-| BPU (10 TOPS) | Two models at once: YOLO fine-tuned on the hamper items, and a hand detector that pauses the arm |
-| MIPI camera + shared-memory image pipeline | One camera feeds both models with zero-copy frames; with a fixed table height, a calibrated pixel-to-table mapping tells the arm where to reach |
-| 8x Cortex-A55 CPU | Packing planner and hamper ledger, inverse kinematics, servo control for the SO-101, the web page |
-| ROS 2 (TogetheROS.Bot) | The camera, detector, planner and arm talk over ROS 2 topics and actions |
-| GPIO | A latching stop button, checked before every servo command (hardware backup: a switch in the servo power line) |
+| D-Robotics RDK X5, 4 GB | with a heatsink and fan (it reached 91 °C without them) |
+| RDK X5 camera module | about 45 cm above the tray, looking straight down |
+| SO-101 follower arm | Feetech STS3215 servos, ElRobot (NormaCore) parallel gripper |
+| Arm power supply with a switch | **this is the emergency stop: keep it within reach** |
+| White tray, 3 small boxes | taped down |
+| Milo cubes, 3D-printed cats and trees | `cad/toy_cat.stl`, `cad/toy_tree.stl` |
+
+## Quick start
+
+On an RDK X5 with RDK OS 3.5.0 (Ubuntu 22.04, TogetheROS Humble, Python 3.10):
+
+```bash
+pip3 install 'lerobot[feetech]==0.4.4'
+git clone https://github.com/adoodevv/elf101.git ~/elf101 && cd ~/elf101
+source /opt/tros/humble/setup.bash
+colcon build --packages-select elf101_ros && source install/setup.bash
+```
+
+**See it think without an arm.** The camera and both models are real, the arm is simulated:
+
+```bash
+ros2 launch elf101_ros elf101.launch.py arm_backend:=sim
+```
+
+Open `http://<board address>:8000` for the live view.
+
+**With the arm.** Calibrate the SO-101 with the official [LeRobot guide](https://huggingface.co/docs/lerobot/so101), teach the poses and calibrate the camera ([ARM_SETUP.md](docs/ARM_SETUP.md)), then:
+
+```bash
+ros2 launch elf101_ros elf101.launch.py
+```
+
+and in a second terminal:
+
+```bash
+cd ~/elf101 && source /opt/tros/humble/setup.bash && source install/setup.bash
+ros2 service call /elf/reset_ledger std_srvs/srv/Trigger   # empty hampers, new count
+ros2 service call /elf/start std_srvs/srv/Trigger
+ros2 topic echo /elf/status                                # what it is doing and what is missing
+```
+
+## Stop
+
+| To | Do |
+|---|---|
+| Pause it | Reach over the tray. It carries on 2 s after your hand leaves |
+| Stop after this item | `ros2 service call /elf/pause std_srvs/srv/Trigger` |
+| Shut down | `Ctrl+C` in the launch terminal. The arm folds to rest, then goes limp |
+| **Emergency** | **Switch off the arm's power. It drops, so keep hands from under it** |
+
+## Recover
+
+| What you see | Do |
+|---|---|
+| The arm stopped in mid-air | Support it, run `python3 tools/arm_check.py`, type `hold`, then `go rest` |
+| It waits although the tray is clear | `ros2 topic echo /elf/workspace_clear` and look for a `hand` box in the web view. No messages at all means a detector stopped: restart the launch |
+| It asks for items to be nudged inwards | They are too close to the wall for the jaws |
+| It lands beside items | The camera, tray or arm moved: calibrate again |
+| It says the hampers are full, but they are empty | `/elf/reset_ledger` |
+| No arm on `/dev/ttyACM0` | `lerobot-find-port`, then set `arm.port` in `config/elf.json` |
+
+## Change what it packs
+
+`config/recipe.json` sets the number of hampers and what goes in each. New items need photos, labels and training: see [tools/README.md](tools/README.md).
 
 ## Documents
 
-- [Proposal](docs/PROPOSAL.md): the user, their problem, measurable goals, what's new
-- [Architecture](docs/ARCHITECTURE.md): data flow, modules, compute allocation, ROS 2 graph
-- [Engineering plan](docs/ENGINEERING_PLAN.md): bill of materials, risks, repository layout
-- [Roadmap](ROADMAP.md): stages and dates
-- [Dataset and model workflow](tools/README.md)
-- [Arm, camera and packing loop: setup and runbook](docs/ARM_SETUP.md)
+- [Architecture](docs/ARCHITECTURE.md): data flow, ROS 2 interfaces, timing, safety, known issues
+- [Benchmarks](docs/BENCHMARKS.md): both models, the pick test, the hand pause
+- [Setup and calibration](docs/ARM_SETUP.md)
+- [Models](models/README.md) and [training](tools/README.md)
+- [Proposal](docs/PROPOSAL.md), [engineering plan](docs/ENGINEERING_PLAN.md) and [roadmap](ROADMAP.md): the plan from before the board arrived. Some of it changed, and the architecture page is what was built.
 
 ## Code
 
 | Path | What |
 |---|---|
-| `elf_core/` | Plain Python, tested on a laptop: hamper ledger, packing planner, hand-pause gate, SO-101 kinematics, camera-to-table model, arm motion and the packing loop |
-| `elf_hw/` | The SO-101 through LeRobot's `SO101Follower` (reuses the existing calibration) and the GPIO stop button |
-| `src/elf101_ros/` | ROS 2 package: `elf_node` and the launch file that starts the camera, both BPU detectors and the node |
-| `models/` | `dnn_node_example` config and class list for the item detector (the `.bin` isn't committed) |
-| `notebooks/train_item_detector.ipynb` | Colab: train YOLO11n, test against the 90 % target, compile the BPU `.bin` |
-| `tools/` | Photo capture, arm check and pose teaching, camera calibration, simulated packing run |
-| `cad/` | The toy cat (`toy_cat.stl`) and the script that generates it |
+| `elf_core/` | Plain Python, tested on a laptop: hamper ledger, planner, motion gate, kinematics, camera map, toy direction, arm motion |
+| `elf_hw/` | The SO-101 through LeRobot's `SO101Follower`, and an optional stop button |
+| `src/elf101_ros/` | The ROS 2 node and launch file |
+| `tools/`, `notebooks/`, `cad/` | Calibration, training, reports, and the printable toys |
 
-## Hardware
-
-- D-Robotics RDK X5, 4 GB (sponsored) with the RDK X5 camera module, plus a heatsink and fan (it reached 91 °C without them)
-- SO-101 robot arm (follower) with Feetech STS3215 servos and the ElRobot (NormaCore) parallel gripper
-- Momentary push button on a GPIO pin as an emergency stop
-- Hamper items the gripper handles well: wrapped Milo cubes and two 3D-printed toys, a cat and a Christmas tree (`cad/`); 3 small boxes as hampers and a tray
-
-## Run the core logic tests
-
-The ledger, packing planner and hand-pause gate are plain Python and run on any laptop:
-
-```bash
-pip install pytest
-python -m pytest tests
-```
+Tests need no robot: `pip install pytest numpy opencv-python && python -m pytest tests`
 
 ## License
 

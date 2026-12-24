@@ -16,3 +16,5 @@ __pycache__/
 .pytest_cache/
 logs/
 .ipynb_checkpoints/
+# the model Elf-101 runs, so the project works without training
+!models/elf_items_toys_bayese_640x640_nv12.bin

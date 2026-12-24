@@ -1,23 +1,16 @@
 # Models
 
-Binaries are not committed (`*.bin`, `*.onnx`, `*.pt` are in `.gitignore`). Put the
-compiled item detector here as:
+`elf_items_toys_bayese_640x640_nv12.bin` is the item detector Elf-101 runs on the RDK X5's BPU: YOLO11n at 640×640, NV12 input, classes `sweet, cat, tree, hand`. It is committed so the project runs without training anything. Older models stay out of git.
 
-    models/elf_items_bayese_640x640_nv12.bin
+It was made in three steps:
 
-It comes out of `notebooks/train_item_detector.ipynb` (train → RDK Model Zoo export →
-`mapper.py`, all on Colab's x86 machine).
+1. **Train** in Colab with `notebooks/train_item_detector.ipynb`, which exports the ONNX.
+2. **Mask the blank strip:** `python tools/mask_strip.py elf_items_toys.onnx fixed/elf_items_toys.onnx`. The picture fills only the top 363 of the model's 640 rows, and the board leaves the rest as zero bytes. Our model read that strip as a hand.
+3. **Compile** the fixed ONNX with the RDK Model Zoo's `mapper.py` and 50 calibration photos laid out the same way (picture at the top, grey below).
 
-`elf_items_workconfig.json` is the `dnn_node_example` config. The launch file turns its
-relative paths into absolute ones, so the node can start from any directory.
+`elf_items_toys_workconfig.json` is the `dnn_node_example` config, and the launch file turns its relative paths into absolute ones.
 
-- `dnn_Parser: "ultralytics_yolo"` reads the Model Zoo `.bin` as it comes (six float
-  outputs: `[cls, box] × 3` strides, DFL with `reg_max` 16).
-- `score_threshold` is a normal score between 0 and 1 (the parser converts it to a logit
-  itself, so a negative value becomes NaN and lets every box through). `elf_node` then
-  applies `items.min_conf` (0.6) from `config/elf.json`.
-- If the `dnn_node_example` on your board image says `ultralytics_yolo` is an invalid
-  parser, update TogetheROS (`sudo apt update && sudo apt upgrade`), or use
-  `"dnn_Parser": "yolov8"`, which needs the bbox outputs' dequantize nodes removed with
-  `hb_model_modifier` (see the notebook's last cell).
-- `elf_items.list` must keep the training class order: sweet, cat, tree.
+- `dnn_Parser: "ultralytics_yolo"` reads the Model Zoo `.bin` as it comes.
+- `score_threshold` is a normal score between 0 and 1. The parser converts it itself, so a negative value lets every box through. `elf_node` then applies `items.min_conf` (0.6) from `config/elf.json`.
+- If the node says `ultralytics_yolo` is an invalid parser, update TogetheROS: `sudo apt update && sudo apt upgrade`.
+- The `.list` file must keep the training class order.

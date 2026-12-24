@@ -1,86 +1,83 @@
 # Architecture
 
+One camera, two AI models and one arm, all on an RDK X5. Nothing runs off the board.
+
 ## Data flow
 
 ```mermaid
 flowchart LR
-  cam["Stereo camera<br/>(MIPI CSI)"] --> det["Item detector<br/>YOLO on BPU"]
-  cam --> hand["Hand guard<br/>hand detection on BPU"]
-  cam --> depth["Stereo depth"]
-  det --> loc["Locator<br/>2D box + depth → 3D point"]
-  depth --> loc
-  ui["Web page<br/>recipe, counts, start/stop"] <--> pack["Packing planner<br/>+ hamper ledger"]
-  loc --> pack
-  pack --> ik["Grasp + IK"]
-  ik --> arm["Arm driver<br/>SO-101 over USB serial"]
-  hand -- "hand in workspace → pause" --> arm
-  estop["GPIO stop button"] --> arm
-  arm -- "placed / failed" --> pack
+  cam["RDK camera<br/>960×544, 30 FPS"] --> item["Item model (YOLO11n)<br/>sweet, cat, tree, hand · BPU"]
+  cam --> body["D-Robotics hand model<br/>BPU"]
+  item -- boxes --> loc["Locate<br/>pixel → table, toy direction"]
+  cam -- picture --> loc
+  loc --> plan["Packing planner<br/>+ hamper ledger"]
+  plan --> arm["Arm motion<br/>IK, sag correction"]
+  arm --> so101["SO-101 arm<br/>USB serial, 50 Hz"]
+  item -- hand? --> gate["Motion gate"]
+  body -- hand? --> gate
+  gate -- "checked before every servo command" --> arm
+  so101 -- "gripper width: held or empty?" --> plan
 ```
-
-## Modules
-
-| Module | Input | Output | Failure modes and handling |
-|---|---|---|---|
-| Camera | Stereo sensor | Left/right images | Camera drops out → stop motion, show "camera lost" |
-| Item detector | Left image | Boxes, item type, confidence | Low confidence → skip the item; if nothing is usable, ask for the tray to be spread out |
-| Hand guard | Left image | Hand boxes; "workspace clear" flag | Model or camera stalls → treat as "hand present" (fail safe) |
-| Stereo depth | Image pair | Depth map | Missing depth at the box → median over a patch; fall back to the known tray height |
-| Locator | Boxes + depth + camera-to-arm calibration | 3D points in the arm frame | Point outside the tray area → reject |
-| Packing planner | Located items + recipe + ledger | Next (item, hamper) pair | Nothing in the tray is needed → report what's missing and wait |
-| Hamper ledger | Placement results | Counts per hamper, hampers possible | Saved to disk after every placement, so a restart loses nothing |
-| Grasp + IK | Target point | Joint waypoints | Unreachable → report, skip the item |
-| Arm driver | Joint waypoints | Servo commands, joint feedback, grasp check | Empty grasp (gripper closed fully) → retry once, then skip; servo error → hold and stop |
-| E-stop | GPIO button | Stop signal | Independent of the planner; latched until reset by hand |
-
-## Compute allocation
-
-| Work | Where it runs | Why |
-|---|---|---|
-| Item detection (YOLO fine-tuned on the hamper items) | **BPU** | Heaviest workload |
-| Hand detection | **BPU** | Second concurrent model; the BPU keeps it fast without slowing the arm loop. First choice is the TogetheROS hand/body detector from the RDK ecosystem, to be confirmed at Stage 1 |
-| Stereo depth | BPU or CPU, decided from measured speed at Stage 1 | Only needed inside item boxes, so a CPU fallback is cheap |
-| Locator, planner, ledger, IK | CPU | Light maths, a few times per pick |
-| Arm driver | CPU | Serial I/O at about 50 Hz |
-| Web page | CPU | Light |
-
-Nothing runs off the board.
 
 ## ROS 2 graph
 
-| Node | Publishes | Subscribes | Rate |
+| Node | Package | Subscribes | Publishes |
 |---|---|---|---|
-| `camera_node` | `/stereo/left`, `/stereo/right` | | 30 Hz |
-| `item_detector_node` | `/items/detections` (`vision_msgs/Detection2DArray`) | `/stereo/left` | ≥ 15 Hz |
-| `hand_guard_node` | `/workspace_clear` (`std_msgs/Bool`) | `/stereo/left` | ≥ 10 Hz |
-| `depth_node` | `/stereo/depth` | `/stereo/left`, `/stereo/right` | ≥ 10 Hz |
-| `locator_node` | `/items` (labelled 3D points) | `/items/detections`, `/stereo/depth` | ≥ 10 Hz |
-| `packing_node` | `/hampers` (ledger as JSON), calls `/pick_place` | `/items`, `/packing/command` | on demand |
-| `arm_node` | `/joint_states`; `/pick_place` action server | `/estop`, `/workspace_clear` | 50 Hz |
-| `estop_node` | `/estop` | GPIO | 100 Hz |
-| `web_node` | `/packing/command` | `/hampers` | on demand |
+| `mipi_cam` | D-Robotics, unchanged | | `/hbmem_img` (NV12, zero-copy) |
+| `item_detector` | D-Robotics `dnn_node_example`, our model | `/hbmem_img` | `/hobot_dnn_detection` (`ai_msgs/PerceptionTargets`) |
+| `hand_detector` | D-Robotics `mono2d_body_detection`, unchanged | `/hbmem_img` | `/hobot_mono2d_body_detection` (`ai_msgs/PerceptionTargets`) |
+| `hobot_codec` | D-Robotics, unchanged | `/hbmem_img` | `/image` (JPEG) |
+| `websocket` | D-Robotics, unchanged | `/image`, `/hobot_dnn_detection` | web view on port 8000 |
+| `elf_node` | ours, Python | both detection topics, `/image` | `/elf/status`, `/elf/hampers`, `/elf/workspace_clear` |
 
-```mermaid
-flowchart LR
-  camera_node --> item_detector_node
-  camera_node --> hand_guard_node
-  camera_node --> depth_node
-  item_detector_node -- /items/detections --> locator_node
-  depth_node -- /stereo/depth --> locator_node
-  locator_node -- /items --> packing_node
-  packing_node -- /pick_place --> arm_node
-  hand_guard_node -- /workspace_clear --> arm_node
-  estop_node -- /estop --> arm_node
-  web_node -- /packing/command --> packing_node
-  packing_node -- /hampers --> web_node
-```
+Services on `elf_node` (all `std_srvs/Trigger`): `/elf/start`, `/elf/pause`, `/elf/reset_ledger`, `/elf/reset_stop`.
+
+## Where the work runs
+
+| Work | Runs on |
+|---|---|
+| Item model and hand model, both at 30 FPS | BPU |
+| Finding which way a toy lies, planning, ledger, inverse kinematics, servo control | CPU (Python) |
+| JPEG for the web view | hardware codec |
+
+## Timing between the two models
+
+Both models read the same camera frames but finish at different times, so neither waits for the other. Each result is stamped when it arrives, and the motion gate opens only while **both** reports are under 200 ms old and **both** say the workspace is clear. A slow, stalled or crashed model therefore stops the arm, the same as a hand does. The arm moves again after 2 s of clear reports.
+
+Before each pick, `elf_node` waits until the arm is out of view and uses only detections and pictures that arrived after that.
+
+## From a box to a grip
+
+1. **Position.** The table height is fixed, so a homography turns a pixel into a point on the table, and a tilted plane gives the height there. No depth camera is needed.
+2. **Direction.** Boxes are always upright, so they can't show which way a toy lies. `elf_core/orient.py` takes the toy's own colour inside its box, finds the outline's long axis and closes the jaws across it. Two toys of one colour that touch are cut apart at the narrow place between them.
+3. **Room for the fingers.** Near a tray wall the jaws turn or open less so that no finger hits it. If nothing fits, the item is left and `/elf/status` asks for it to be nudged inwards.
+4. **The wrist.** The jaws don't close exactly on the wrist's turning axis. The offset is measured once and cancelled for every wrist angle.
+5. **Sag.** The arm bends under its own weight. After each move the joint error is read back and corrected until the tip is within a few millimetres.
+6. **Check.** Jaws that close fully are empty: the item counts as missed and is tried again 3 mm lower. After two misses at one spot, the spot is skipped until the tray changes.
+
+## Calibration
+
+| What | Tool | How |
+|---|---|---|
+| Camera to table | `tools/auto_calibrate.py` | The arm sets one cube down at 9 spots it knows and looks at each |
+| Jaw offset, wrist zero | `tools/jaw_offset.py` | The arm sets one cube down on one spot with the wrist turned six ways |
+| Rest and hamper poses | `tools/arm_check.py` | Moved by hand, then saved |
+
+The first two need redoing if the camera, tray or arm moves. Steps are in [ARM_SETUP.md](ARM_SETUP.md).
 
 ## Safety
 
-Three layers, each independent of the one above it:
+1. **Hand pause.** The gate above is checked before every servo command, 50 times a second.
+2. **Limits.** Joint speed is capped at 60°/s (25°/s near the table), the tip has a lowest height just under the table, and targets outside the tray are refused.
+3. **Stopping by hand.** `/elf/pause` stops after the current item. **The emergency stop is the switch on the arm's power supply: keep it within reach.** The arm goes limp and drops, so keep hands from under it.
 
-1. **Hand pause.** The arm driver only moves while `/workspace_clear` is true and fresh (under 200 ms old). A hand, a stalled camera or a stalled model all stop motion; motion resumes 1 s after the workspace is clear.
-2. **Software limits.** Joint speed is capped and every target is checked against the tray and hamper zones before the arm moves.
-3. **Stop button.** The GPIO button is read by its own node and checked by the arm driver before every servo command. A press latches until reset by hand.
+`elf_node` also supports a latching stop button on a GPIO pin. It is **not wired on our robot** (`estop.enabled` is `false`), and the node says so when it starts.
 
-Safe shutdown: the arm returns to its rest pose, then torque is released.
+Safe shutdown: `Ctrl+C` returns the arm to its rest pose and only then releases torque. If it can't get there safely, it keeps torque on rather than dropping.
+
+## Known issues
+
+- The camera map assumes a flat tray at a fixed height, and calibration is lost if the tripod is knocked.
+- Items may touch, but not lie on top of each other.
+- Toys need a colour that differs from the white tray, because their direction is read from colour.
+- The hand pause is an aid on a small, slow arm. It is not a certified safety system.
